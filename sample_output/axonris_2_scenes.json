@@ -1,0 +1,150 @@
+{
+  "premise": "In the Arena Zero, fighters speak a wish into a blue Vibe Console and it compiles into matter: a sword, a shield, a tower. The matter is hollow, but the console always announces that it is done. Axonris, a young outcast builder who remembers a past life as a systems architect, watches a fighter's gleaming new shield shatter like empty glass under a Sentinel's first blow. He escapes into the ruins below the arena, breaks open a blue console and forges it into FORGE, a black and orange gauntlet that lets nothing exist until it has been checked solid. His first attempt explodes. He pulls the lever on his wrist and the explosion runs backwards to the last working moment.",
+  "visual_anchor": "AXONRIS: a young outcast builder with an engineer's focused bearing, dark eyes ringed by a glowing orange circle #ff8a3d, wearing a long matte obsidian coat #15100c with a loose hem that moves in the wind. On his right forearm he wears FORGE, a heavy mechanical armored gauntlet console in black #15100c and glowing orange #ff8a3d, with a thick mechanical latch lever at the wrist. Clean dark linework, orange forge light against deep shadow.",
+  "scenes": [
+    {
+      "scene_id": "sc01",
+      "title": "Axonris's Discovery",
+      "function": "Ki",
+      "purpose": "Introduce Axonris and the Arena Zero",
+      "location": "Arena Zero, below the arena floor, sunset",
+      "scenario": "Axonris, a young outcast builder, watches from the ruins below the Arena Zero as a fighter's gleaming new shield shatters like empty glass under a Sentinel's first blow. His eyes widen in disbelief as the console announces the creation is complete. He scurries towards a blue Vibe Console, breaking it open. He forges it into FORGE, a heavy mechanical armored gauntlet console in black and glowing orange. His first attempt explodes, but he pulls the lever on his wrist and the explosion runs backwards, pausing at the last working moment.",
+      "dialogue": [
+        {
+          "speaker": "Axonris",
+          "line": "No... it can't be... it must be solid."
+        }
+      ],
+      "open_questions": [],
+      "warnings": []
+    },
+    {
+      "scene_id": "sc02",
+      "title": "Axonris's Revelation",
+      "function": "Ten",
+      "purpose": "Reveal the unexpected power of FORGE",
+      "location": "Arena Zero, below the arena floor, sunset",
+      "scenario": "Axonris stands, holding FORGE. The console flickers with energy, and he realizes that his invention can not only undo the explosion but also prevent the creation of unstable matter. He pulls the lever again, and the energy flares, engulfing the ruins. When the light fades, he sees that the ground beneath him is solid, and the air is clear. He looks up at the arena above, a new determination in his eyes.",
+      "dialogue": [],
+      "open_questions": [],
+      "warnings": []
+    }
+  ],
+  "shots": [
+    {
+      "shot_id": "sc01_sh01",
+      "scene_id": "sc01",
+      "duration_sec": 4.0,
+      "render_tier": "HIGGSFIELD_SAKUGA_1080P",
+      "continuity_mode": "NEW_SCENE",
+      "screen_axis": {
+        "subject_side": "left",
+        "facing_direction": "right"
+      },
+      "axis_reset_neutral_shot": false,
+      "camera": {
+        "shot_size": "MEDIUM",
+        "lens": "35mm, moderate depth of field",
+        "movement": "steady camera with slight dolly in",
+        "lighting": "soft sunlight from the right, casting long shadows"
+      },
+      "action": "Axonris watching the fighter's shield shatter",
+      "start_frame": "Axonris stands in shock as the fighter's gleaming new shield shatters under a Sentinel's first blow. His eyes are wide open in disbelief.",
+      "end_frame": "The console announces the creation is complete, and Axonris's eyes narrow in determination as he scurries towards the blue Vibe Console.",
+      "anchor_subject_visible": true,
+      "errors": [],
+      "warnings": [],
+      "prompt": "[CAMERA & LENS] MEDIUM shot with 35mm lens, moderate depth of field, steady camera with slight dolly in\n[SUBJECT & SCREEN AXIS] Subject on screen left, facing right. Axonris stands in shock, facing right AXONRIS: a young outcast builder with an engineer's focused bearing, dark eyes ringed by a glowing orange circle #ff8a3d, wearing a long matte obsidian coat #15100c with a loose hem that moves in the wind. On his right forearm he wears FORGE, a heavy mechanical armored gauntlet console in black #15100c and glowing orange #ff8a3d, with a thick mechanical latch lever at the wrist. Clean dark linework, orange forge light against deep shadow.\n[SINGLE ACTION TRAJECTORY] Axonris watches the fighter's shield shatter and then scurries towards the blue Vibe Console\n[SECONDARY PHYSICS] cloth on Axonris's coat moves, dust and small debris scatter from the shattering shield\n[LIGHTING & PALETTE] soft sunlight from the right, casting long shadows, key light #ff8a3d against dark #15100c background\n[ENVIRONMENT LOCK] Arena Zero, below the arena floor, sunset\n[STABILITY CONSTRAINTS] consistent proportions, clean linework, single continuous shot, no text, no subtitles, no UI",
+      "valid": true
+    },
+    {
+      "shot_id": "sc01_sh02",
+      "scene_id": "sc01",
+      "duration_sec": 4.0,
+      "render_tier": "HIGGSFIELD_SAKUGA_1080P",
+      "continuity_mode": "FRAME_CHAIN_FROM_PREVIOUS",
+      "screen_axis": {
+        "subject_side": "left",
+        "facing_direction": "right"
+      },
+      "axis_reset_neutral_shot": false,
+      "camera": {
+        "shot_size": "CLOSE_UP",
+        "lens": "35mm, shallow depth of field",
+        "movement": "dolly-in",
+        "lighting": "key light from top right, orange #ff8a3d accent light on Axonris's face"
+      },
+      "action": "Axonris breaking open the blue Vibe Console",
+      "start_frame": "Axonris reaches out and grabs the blue Vibe Console, his hand shaking slightly with anticipation.",
+      "end_frame": "Axonris has broken open the Vibe Console, revealing its inner workings and a glint of orange light.",
+      "anchor_subject_visible": true,
+      "errors": [],
+      "warnings": [
+        "a frame chain starts on the previous shot's last frame, but the shot size changes (MEDIUM -> CLOSE_UP)"
+      ],
+      "prompt": "[CAMERA & LENS] CLOSE_UP with 35mm lens, shallow depth of field, dolly-in\n[SUBJECT & SCREEN AXIS] Subject on screen left, facing right. Axonris, young outcast builder, reaches for blue Vibe Console, hand shakes. Opens console, inner workings and orange light revealed. AXONRIS: a young outcast builder with an engineer's focused bearing, dark eyes ringed by a glowing orange circle #ff8a3d, wearing a long matte obsidian coat #15100c with a loose hem that moves in the wind. On his right forearm he wears FORGE, a heavy mechanical armored gauntlet console in black #15100c and glowing orange #ff8a3d, with a thick mechanical latch lever at the wrist. Clean dark linework, orange forge light against deep shadow.\n[SINGLE ACTION TRAJECTORY] Axonris breaking open blue Vibe Console\n[SECONDARY PHYSICS] hand shake, dust, sparks\n[LIGHTING & PALETTE] key light top right, orange #ff8a3d on face, deep shadows\n[ENVIRONMENT LOCK] Arena Zero, below arena floor, sunset\n[STABILITY CONSTRAINTS] consistent proportions, clean linework, no text, subtitles, UI",
+      "valid": true
+    },
+    {
+      "shot_id": "sc01_sh03",
+      "scene_id": "sc01",
+      "duration_sec": 4.0,
+      "render_tier": "HIGGSFIELD_SAKUGA_1080P",
+      "continuity_mode": "FRAME_CHAIN_FROM_PREVIOUS",
+      "screen_axis": {
+        "subject_side": "left",
+        "facing_direction": "right"
+      },
+      "axis_reset_neutral_shot": false,
+      "camera": {
+        "shot_size": "CLOSE_UP",
+        "lens": "35mm, shallow depth of field",
+        "movement": "steady handheld",
+        "lighting": "key light from left, soft fill from right"
+      },
+      "action": "Axonris forging the Vibe Console into FORGE",
+      "start_frame": "Axonris begins to forge the Vibe Console into FORGE, his focused expression etched on his face.",
+      "end_frame": "Axonris pulls the lever on his wrist, and the explosion runs backwards, pausing at the last working moment.",
+      "anchor_subject_visible": true,
+      "errors": [],
+      "warnings": [],
+      "prompt": "[CAMERA & LENS] close-up shot, 35mm lens, shallow depth of field, steady handheld\n[SUBJECT & SCREEN AXIS] Subject on screen left, facing right. Axonris forges the Vibe Console into FORGE, focused expression on face, right arm raised, holding the console AXONRIS: a young outcast builder with an engineer's focused bearing, dark eyes ringed by a glowing orange circle #ff8a3d, wearing a long matte obsidian coat #15100c with a loose hem that moves in the wind. On his right forearm he wears FORGE, a heavy mechanical armored gauntlet console in black #15100c and glowing orange #ff8a3d, with a thick mechanical latch lever at the wrist. Clean dark linework, orange forge light against deep shadow.\n[SINGLE ACTION TRAJECTORY] Axonris begins to forge the Vibe Console into FORGE, pulling the lever on his wrist, explosion runs backwards, pausing at the last working moment\n[SECONDARY PHYSICS] sparkles, dust\n[LIGHTING & PALETTE] key light from left, soft fill from right, orange forge light against deep shadow\n[ENVIRONMENT LOCK] Arena Zero, below the arena floor, sunset\n[STABILITY CONSTRAINTS] consistent proportions, clean linework, single continuous shot, no text, no subtitles, no UI",
+      "valid": true
+    },
+    {
+      "shot_id": "sc02_sh01",
+      "scene_id": "sc02",
+      "duration_sec": 4.0,
+      "render_tier": "HIGGSFIELD_SAKUGA_1080P",
+      "continuity_mode": "FRAME_CHAIN_FROM_PREVIOUS",
+      "screen_axis": {
+        "subject_side": "left",
+        "facing_direction": "right"
+      },
+      "axis_reset_neutral_shot": false,
+      "camera": {
+        "shot_size": "CLOSE_UP",
+        "lens": "50mm, normal depth of field",
+        "movement": "no camera move",
+        "lighting": "side lighting from the right, with a key light source at 30 degrees from the subject, colored #ff8a3d"
+      },
+      "action": "Axonris pulling the lever on FORGE",
+      "start_frame": "Axonris is standing, holding FORGE with a determined look. The lever on FORGE is in the center of his grip, ready to be pulled. The console flickers with energy, hinting at the power within.",
+      "end_frame": "Axonris pulls the lever down hard, the mechanical latch moving with a loud click. The energy from FORGE flares up in a burst of light, engulfing the surrounding ruins.",
+      "anchor_subject_visible": true,
+      "errors": [],
+      "warnings": [
+        "frame chain from the previous scene: only right if the camera never cuts between them"
+      ],
+      "prompt": "[CAMERA & LENS] Close-up, 50mm lens, normal depth of field, no camera move\n[SUBJECT & SCREEN AXIS] Subject on screen left, facing right. Axonris holding FORGE, facing right AXONRIS: a young outcast builder with an engineer's focused bearing, dark eyes ringed by a glowing orange circle #ff8a3d, wearing a long matte obsidian coat #15100c with a loose hem that moves in the wind. On his right forearm he wears FORGE, a heavy mechanical armored gauntlet console in black #15100c and glowing orange #ff8a3d, with a thick mechanical latch lever at the wrist. Clean dark linework, orange forge light against deep shadow.\n[SINGLE ACTION TRAJECTORY] Axonris pulls FORGE's lever, mechanical latch clicks, energy flares\n[SECONDARY PHYSICS] FORGE shakes, sparks fly\n[LIGHTING & PALETTE] Right side lighting, key light #ff8a3d at 30 degrees\n[ENVIRONMENT LOCK] Arena Zero, below arena floor, sunset\n[STABILITY CONSTRAINTS] Consistent proportions, clean linework, no text, no subtitles, no UI",
+      "valid": true
+    }
+  ],
+  "scene_errors": {},
+  "preflight": {
+    "ok": true,
+    "anchor_errors": [],
+    "shot_errors": {}
+  },
+  "ready_to_generate": true
+}
