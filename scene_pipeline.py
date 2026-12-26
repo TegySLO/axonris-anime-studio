@@ -578,7 +578,8 @@ def _write_prompt(scene: dict, shot: dict, visual_anchor: str, knowledge_dir: st
     no such split. anti_aura_lock: see _assemble_prompt/ANTI_AURA_SENTENCE."""
     exclude = avant_excluded_colors if shot.get("is_avant") else frozenset()
     brief = {k: shot[k] for k in ("duration_sec", "continuity_mode", "screen_axis", "camera", "action",
-                                  "start_frame", "end_frame", "anchor_subject_visible")}
+                                  "start_frame", "end_frame", "anchor_subject_visible", "condition",
+                                  "color_delta", "shot_role", "render_tier", "is_avant")}
     task = f"""Write the video prompt for this one shot, as seven slots.
 
 SHOT:

@@ -592,3 +592,42 @@ class TestAssemblePromptAntiAuraLock(unittest.TestCase):
         prompt = sp._assemble_prompt(shot, {"lighting_palette": "dim desk lamp"}, self.ANCHOR_WITH_GLOW,
                                      anti_aura_lock=True)
         self.assertNotIn("strictly confined", prompt)
+
+
+class TestVideoPromptBriefIncludesTheColorAndTierDecisions(unittest.TestCase):
+    """2026-12-26 (Muse review): the brief handed to the VideoPrompt persona
+    omitted condition/color_delta/shot_role/render_tier/is_avant -- so the
+    most expensive decisions in the pipeline (is this shot free or paid? is
+    the lighting supposed to shift for a story reason?) were invisible to
+    the one persona actually writing the lighting/action text. Confirmed by
+    reading _write_prompt's brief dict before this fix: it only had
+    duration_sec/continuity_mode/screen_axis/camera/action/start_frame/
+    end_frame/anchor_subject_visible."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.lessons = os.path.join(self.tmp.name, "lessons.jsonl")
+
+    def use(self, *replies):
+        client = FakeClient(*replies)
+        patcher = mock.patch("llm_client.get_client", return_value=client)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return client
+
+    def test_condition_color_delta_tier_role_and_is_avant_reach_the_video_prompt_task(self):
+        written = {"scene_id": "sc01", "is_avant": True, **scene()}
+        client = self.use(
+            {"shots": [board()]},
+            camera(condition="emotional_high", color_delta="warmer saturated highlights",
+                  story_trigger="Kai sees the flame catch", render_tier="HIGGSFIELD_SAKUGA_1080P",
+                  shot_role="INSERT_MACRO"),
+            slots())
+        sp.generate_shots_for_scene(written, ANCHOR, None, KNOWLEDGE, self.lessons)
+        video_prompt_task = client.requests[2][-1]["content"]
+        self.assertIn("emotional_high", video_prompt_task)
+        self.assertIn("warmer saturated highlights", video_prompt_task)
+        self.assertIn("HIGGSFIELD_SAKUGA_1080P", video_prompt_task)
+        self.assertIn("INSERT_MACRO", video_prompt_task)
+        self.assertIn("is_avant", video_prompt_task)
