@@ -2,22 +2,85 @@
 # list (settei Visual Anchor + every ShotSpec) before any generation call
 # is made, so a malformed shot is caught for $0, not after spending real
 # Higgsfield credits (Blaz: "samo 100 creditsov, zelo malo").
+import re
+
 import settei
 import shot_spec
 
+# G-1253: regex for a reincarnation/death-then-wakes-up transition in a
+# premise (SL + EN) -- when it matches, the episode must split into a
+# separate pre-transition "avant" scene and a post-transition scene, each
+# with its own physical [ENVIRONMENT LOCK].
+_AVANT_TRANSITION_RE = re.compile(
+    r"\b(dies?\b.*?\bwakes?\s+up|umre\b.*?\bprebudi|reincarnat\w*|reborn|transmigrat\w*)\b",
+    re.IGNORECASE | re.DOTALL,
+)
 
-def preflight_check_shot_list(visual_anchor: str, shots: list[dict]) -> dict:
+
+def requires_avant_scene(premise_text: str) -> bool:
+    return bool(_AVANT_TRANSITION_RE.search(premise_text or ""))
+
+
+def check_avant_split(premise_text: str, shots: list[dict]) -> list[str]:
+    if not requires_avant_scene(premise_text):
+        return []
+
+    errors = []
+    avant_shots = [s for s in shots if s.get("is_avant")]
+    post_shots = [s for s in shots if not s.get("is_avant")]
+
+    if not avant_shots:
+        errors.append(
+            "premise describes a death/reincarnation transition but no shot has is_avant=True "
+            "(missing a separate Scene 0 / sc00_avant for the pre-transition world)"
+        )
+    if not post_shots:
+        errors.append(
+            "premise describes a death/reincarnation transition but every shot has is_avant=True "
+            "(missing the post-transition scene)"
+        )
+    if avant_shots and post_shots:
+        avant_envs = {shot_spec.extract_environment_lock(s) for s in avant_shots}
+        post_envs = {shot_spec.extract_environment_lock(s) for s in post_shots}
+        shared = avant_envs & post_envs
+        if shared:
+            errors.append(
+                "AVANT (pre-transition) and post-transition shots share an identical "
+                f"[ENVIRONMENT LOCK] ({sorted(shared)}) -- they must be two different physical worlds"
+            )
+    return errors
+
+
+def preflight_check_shot_list(visual_anchor: str, shots: list[dict], premise: str = "") -> dict:
     anchor_errors = settei.validate_visual_anchor_string(visual_anchor)
 
     shot_errors: dict[str, list[str]] = {}
-    for shot in shots:
-        errors = shot_spec.validate_shot_spec(shot)
+    for i, shot in enumerate(shots):
+        shot_id = shot.get("shot_id") or "<missing shot_id>"
+        errors = list(shot_spec.validate_shot_spec(shot))
+
+        # G-1248 finding: these two were already written but never
+        # actually wired into the preflight check.
+        # G-1253 finding: "prompt" is the real key scene_pipeline.py's
+        # _write_prompt() writes to -- "compiled_7slot_motion_prompt" never
+        # existed on a real shot, so this check never actually ran in
+        # production, only against test fixtures that matched the wrong name.
+        prompt = shot.get("prompt")
+        if prompt:
+            errors.extend(shot_spec.validate_7slot_prompt(prompt))
+        if i > 0:
+            errors.extend(shot_spec.check_axis_continuity(shots[i - 1], shot))
+        errors.extend(shot_spec.check_era_environment_coherence(shot))
+
         if errors:
-            shot_id = shot.get("shot_id") or "<missing shot_id>"
             shot_errors[shot_id] = errors
 
+    avant_errors = check_avant_split(premise, shots) if premise else []
+
     return {
-        "ok": not anchor_errors and not shot_errors,
+        "ok": not anchor_errors and not shot_errors and not avant_errors,
         "anchor_errors": anchor_errors,
         "shot_errors": shot_errors,
+        "avant_errors": avant_errors,
+        "pacing_warnings": shot_spec.check_pacing_rhythm(shots),
     }

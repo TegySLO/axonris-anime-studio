@@ -74,6 +74,9 @@ class PipelineTestCase(unittest.TestCase):
     def breakdown(self, n=1):
         return sp.generate_scene_breakdown("A smith wakes.", ANCHOR, n, KNOWLEDGE, self.lessons)
 
+    def breakdown_with_premise(self, premise, n=1):
+        return sp.generate_scene_breakdown(premise, ANCHOR, n, KNOWLEDGE, self.lessons)
+
     def shots(self, prev=None):
         written = {"scene_id": "sc01", **scene()}
         return sp.generate_shots_for_scene(written, ANCHOR, prev, KNOWLEDGE, self.lessons)
@@ -127,6 +130,68 @@ class TestSceneBreakdown(PipelineTestCase):
         self.breakdown()
         self.assertIn("End on an image.", client.requests[0][0]["content"])
 
+    def test_scenes_default_is_avant_to_false_when_not_given(self):
+        self.use({"scenes": [scene()]})
+        self.assertEqual(self.breakdown()[0]["is_avant"], False)
+
+    def test_scene_marked_is_avant_true_is_kept(self):
+        self.use({"scenes": [scene(is_avant=True)]})
+        self.assertEqual(self.breakdown()[0]["is_avant"], True)
+
+
+_DEATH_PREMISE = (
+    "He dies at his desk at 03:14, slumped over his keyboard, then wakes up face-down in the "
+    "mud of a medieval slum, reborn as a twelve-year-old orphan."
+)
+
+
+class TestSceneBreakdownAvantSplit(PipelineTestCase):
+    """G-1253: a live re-test (Groq) showed the Showrunner can merge a
+    reincarnation premise's pre- and post-transition worlds into one scene.
+    The structural is_avant field + location check is the first line of
+    defense (pipeline.check_avant_split is the deterministic backstop over
+    the final shot list)."""
+
+    def test_two_scenes_with_no_avant_scene_at_all_is_retried(self):
+        both_mundane = {"scenes": [scene(), scene("Ten")]}
+        split = {"scenes": [scene(is_avant=True, location="a dim apartment bedroom at night"),
+                            scene("Ten", location="narrow muddy medieval slum alley")]}
+        client = self.use(both_mundane, split)
+        result = self.breakdown_with_premise(_DEATH_PREMISE, 2)
+        self.assertEqual(len(client.requests), 2)
+        self.assertIn("is_avant=True", client.requests[1][-1]["content"])
+        self.assertEqual([s["is_avant"] for s in result], [True, False])
+
+    def test_two_scenes_with_every_scene_is_avant_true_is_retried(self):
+        all_avant = {"scenes": [scene(is_avant=True), scene("Ten", is_avant=True)]}
+        split = {"scenes": [scene(is_avant=True, location="a dim apartment bedroom at night"),
+                            scene("Ten", location="narrow muddy medieval slum alley")]}
+        client = self.use(all_avant, split)
+        self.breakdown_with_premise(_DEATH_PREMISE, 2)
+        self.assertIn("is_avant=True", client.requests[1][-1]["content"])
+
+    def test_avant_and_post_scenes_sharing_one_location_is_retried(self):
+        same_place = {"scenes": [scene(is_avant=True, location="the slum alley"),
+                                 scene("Ten", location="the slum alley")]}
+        split = {"scenes": [scene(is_avant=True, location="a dim apartment bedroom at night"),
+                            scene("Ten", location="narrow muddy medieval slum alley")]}
+        client = self.use(same_place, split)
+        self.breakdown_with_premise(_DEATH_PREMISE, 2)
+        self.assertIn("share", client.requests[1][-1]["content"])
+
+    def test_properly_split_scenes_pass_on_the_first_try(self):
+        split = {"scenes": [scene(is_avant=True, location="a dim apartment bedroom at night"),
+                            scene("Ten", location="narrow muddy medieval slum alley")]}
+        client = self.use(split)
+        result = self.breakdown_with_premise(_DEATH_PREMISE, 2)
+        self.assertEqual(len(client.requests), 1)
+        self.assertEqual([s["is_avant"] for s in result], [True, False])
+
+    def test_non_transition_premise_does_not_require_an_avant_scene(self):
+        self.use({"scenes": [scene(), scene("Ten")]})
+        result = self.breakdown(2)
+        self.assertEqual([s["is_avant"] for s in result], [False, False])
+
 
 class TestShotsForScene(PipelineTestCase):
     def test_valid_shot_has_fixed_axis_and_verbatim_anchor(self):
@@ -146,6 +211,28 @@ class TestShotsForScene(PipelineTestCase):
     def test_anchor_left_out_only_when_subject_is_not_visible(self):
         self.use({"shots": [board(anchor_subject_visible=False)]}, camera(), slots())
         self.assertNotIn(ANCHOR, self.shots()[0]["prompt"])
+
+    def test_shot_carries_the_scenes_is_avant_flag(self):
+        written = {"scene_id": "sc00_avant", "is_avant": True, **scene()}
+        self.use({"shots": [board()]}, camera(), slots())
+        shots = sp.generate_shots_for_scene(written, ANCHOR, None, KNOWLEDGE, self.lessons)
+        self.assertTrue(shots[0]["is_avant"])
+
+    def test_shot_defaults_is_avant_to_false_when_scene_has_none(self):
+        self.use({"shots": [board()]}, camera(), slots())
+        shot, = self.shots()
+        self.assertFalse(shot["is_avant"])
+
+    def test_environment_lock_in_the_compiled_prompt_is_stamped_from_scene_location_not_the_llm(self):
+        # G-1253: the live bug -- a per-shot video_prompt LLM call can drift
+        # [ENVIRONMENT LOCK] away from the scene's real physical location.
+        # Python now stamps it deterministically from scene["location"],
+        # ignoring whatever the model answered for that slot.
+        written = {"scene_id": "sc01", **scene(location="narrow muddy medieval slum alley at dusk")}
+        self.use({"shots": [board()]}, camera(), slots(environment_lock="a completely different place"))
+        shots = sp.generate_shots_for_scene(written, ANCHOR, None, KNOWLEDGE, self.lessons)
+        self.assertIn("[ENVIRONMENT LOCK] narrow muddy medieval slum alley at dusk", shots[0]["prompt"])
+        self.assertNotIn("a completely different place", shots[0]["prompt"])
 
     def test_missing_slot_is_corrected(self):
         client = self.use({"shots": [board()]}, camera(), slots(lighting_palette=""), slots())
@@ -229,6 +316,68 @@ class TestShotsForScene(PipelineTestCase):
         self.use({"shots": [board()]}, camera(), slots(camera_lens=""), "garbage")
         self.assertEqual(self.shots()[0]["errors"], ["missing required slot: [CAMERA & LENS]"])
 
+    def test_shot_role_is_stamped_from_the_camera_answer(self):
+        # G-1248's shot_role enum existed in shot_spec.py's validators, but
+        # nothing in the pipeline ever asked for it or stamped it onto a
+        # shot -- every real shot silently defaulted to PRIMARY_ACTION
+        # forever, which made check_pacing_rhythm's Anti-Monotony Gate
+        # impossible to ever satisfy on a real episode (found via a director
+        # review of sample_output/axonris_full_v2.json: all 6 shots came
+        # back PRIMARY_ACTION-equivalent and the gate tripped).
+        self.use({"shots": [board()]}, camera(shot_role="INSERT_MACRO", duration_sec=2.0), slots())
+        shot, = self.shots()
+        self.assertEqual(shot["shot_role"], "INSERT_MACRO")
+
+    def test_shot_role_defaults_to_primary_action_when_the_model_omits_it(self):
+        self.use({"shots": [board()]}, camera(), slots())
+        shot, = self.shots()
+        self.assertEqual(shot["shot_role"], "PRIMARY_ACTION")
+
+    def test_invalid_shot_role_is_rejected(self):
+        bad = camera(shot_role="NONSENSE")
+        self.use({"shots": [board()]}, bad, bad)
+        shot, = self.shots()
+        self.assertFalse(shot["valid"])
+        self.assertTrue(any("shot_role" in e for e in shot["errors"]))
+
+    def test_anchor_text_is_not_run_on_into_the_subject_action(self):
+        # Director review finding: _assemble_prompt appended the Visual
+        # Anchor with only a bare space after the action text, which reads
+        # as run-on prose whenever the model's action text has no trailing
+        # punctuation -- e.g. "...framing on hand and keyboard KAI: tall
+        # lean smith...". There must be a sentence boundary between them.
+        self.use({"shots": [board()]}, camera(),
+                  slots(subject="hand raised toward the camera, no trailing punctuation here"))
+        prompt = self.shots()[0]["prompt"]
+        self.assertNotIn("here KAI:", prompt)
+        self.assertIn("here. " + ANCHOR, prompt)
+
+    def test_color_condition_is_stamped_from_the_camera_answer(self):
+        # G-1254: Blaz asked whether the pipeline tracks what deliberately
+        # shifts per story beat (color/mood), grounded in the real anime
+        # 色指定 Color Designation role -- a finite condition layered on
+        # the locked base palette, with an explicit delta and story reason.
+        self.use({"shots": [board()]},
+                  camera(condition="night", color_delta="-15% saturation, cooler blue rim light",
+                         story_trigger="he reaches the alley"),
+                  slots())
+        shot, = self.shots()
+        self.assertEqual(shot["condition"], "night")
+        self.assertEqual(shot["color_delta"], "-15% saturation, cooler blue rim light")
+        self.assertEqual(shot["story_trigger"], "he reaches the alley")
+
+    def test_color_condition_defaults_to_normal_when_the_model_omits_it(self):
+        self.use({"shots": [board()]}, camera(), slots())
+        shot, = self.shots()
+        self.assertEqual(shot["condition"], "normal")
+
+    def test_night_condition_without_color_delta_is_rejected(self):
+        bad = camera(condition="night", story_trigger="he reaches the alley")
+        self.use({"shots": [board()]}, bad, bad)
+        shot, = self.shots()
+        self.assertFalse(shot["valid"])
+        self.assertTrue(any("color_delta" in e for e in shot["errors"]))
+
 
 class TestFullEpisode(PipelineTestCase):
     def test_two_scenes_end_to_end(self):
@@ -237,7 +386,7 @@ class TestFullEpisode(PipelineTestCase):
                         scene("Ten", open_questions=["Who lit the forge?"])]},
             {"shots": [board(), board(action="strikes")]},
             camera(), slots(), camera(continuity_mode="MATCH_ON_ACTION", shot_size="close-up"), slots(),
-            {"shots": [board()]},
+            {"shots": [board(action="motionless, waiting by the cold anvil")]},
             camera(render_tier="PARALLAX_FREE"), slots())
         episode = self.episode(2)
         self.assertEqual(client.replies, [])
@@ -258,6 +407,23 @@ class TestFullEpisode(PipelineTestCase):
         with open(path[:-3] + ".json", encoding="utf-8") as f:
             self.assertEqual(json.load(f), episode)
 
+    def test_death_premise_flows_premise_into_preflight_avant_check(self):
+        # G-1253: a properly split episode (is_avant scene in a modern room,
+        # non-avant scene in the slum, with Python-stamped [ENVIRONMENT LOCK]
+        # per shot) must clear the new avant_errors check end to end.
+        self.use(
+            {"scenes": [scene(is_avant=True, location="a dim apartment bedroom at night"),
+                        scene("Ten", location="narrow muddy medieval slum alley")]},
+            {"shots": [board()]}, camera(), slots(),
+            {"shots": [board(action="motionless, waiting in the mud")]}, camera(), slots())
+        episode = sp.generate_full_episode(_DEATH_PREMISE, ANCHOR, 2, KNOWLEDGE, self.lessons)
+        self.assertEqual(episode["preflight"]["avant_errors"], [])
+        self.assertTrue(episode["ready_to_generate"])
+        self.assertTrue(episode["shots"][0]["is_avant"])
+        self.assertFalse(episode["shots"][1]["is_avant"])
+        self.assertIn("[ENVIRONMENT LOCK] a dim apartment bedroom at night", episode["shots"][0]["prompt"])
+        self.assertIn("[ENVIRONMENT LOCK] narrow muddy medieval slum alley", episode["shots"][1]["prompt"])
+
     def test_failed_scene_is_reported_and_the_rest_is_written(self):
         self.use({"scenes": [scene(), scene("Ten")]}, "garbage", "garbage",
                  {"shots": [board()]}, camera(), slots())
@@ -267,11 +433,16 @@ class TestFullEpisode(PipelineTestCase):
         self.assertFalse(episode["ready_to_generate"])  # ...so this flag has to
         self.assertIn("NOT READY", production_bible.render_production_bible(episode))
 
-    def test_missing_prompt_slot_blocks_ready_although_preflight_passes(self):
+    def test_missing_prompt_slot_blocks_ready_and_is_now_also_caught_by_preflight(self):
+        # G-1253 fix: preflight's own re-check of shot["prompt"] used to read
+        # a key ("compiled_7slot_motion_prompt") no real shot ever has, so it
+        # silently passed here while generate_shots_for_scene's own call
+        # already caught the missing slot via shot["errors"]. Preflight now
+        # reads the real "prompt" key, so it independently catches it too.
         bad = slots(subject="")
         self.use({"scenes": [scene()]}, {"shots": [board()]}, camera(), bad, bad)
         episode = self.episode(1)
-        self.assertTrue(episode["preflight"]["ok"])
+        self.assertFalse(episode["preflight"]["ok"])
         self.assertFalse(episode["ready_to_generate"])
         self.assertIn("NEEDS FIX", production_bible.render_production_bible(episode))
 

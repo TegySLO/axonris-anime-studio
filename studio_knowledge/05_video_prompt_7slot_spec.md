@@ -24,6 +24,14 @@ Zato ima vsak prompt v tem pipelineu obvezno vseh 7 polj, vsako kratko
    prah) -- doda fizično verodostojnost brez spreminjanja glavne akcije.
 5. **`[LIGHTING & PALETTE]`** -- smer in barva glavne svetlobe (iz
    `Visual Anchor String`/location sheet, hex kode, ne besedni opis).
+   Pri Higgsfield Anime Studio stilu `Glowing Elemental` (izbran in
+   Gemini-potrjen za ta projekt, G-1251, 2026-12-25 -- `Dark Sakuga`
+   zavrnjen, ker njegov `flat`/`no glow` pravilo uniči prosojni sij
+   lebdečega zaslona in ognja) je OBVEZNA dodatna omejitev v tem polju,
+   da model ne doda "magične avre" okoli telesa lika, ki ni čarovnik:
+   `localized emissive glow strictly confined to the named light source
+   (screen/flame) only; matte non-glowing skin, hair and clothing; no
+   character body aura, no glowing hair`.
 6. **`[ENVIRONMENT LOCK]`** -- lokacija (iz location sheet, da se ozadje
    ne "seli" med kadri iste scene).
 7. **`[STABILITY CONSTRAINTS]`** -- fiksni tehnični zahtevki (razmerja,

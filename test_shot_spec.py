@@ -13,7 +13,7 @@ def _valid_shot(**overrides) -> dict:
         "render_tier": "HIGGSFIELD_SAKUGA_1080P",
         "continuity_mode": "NEW_SCENE",
         "screen_axis": {"subject_side": "left", "facing_direction": "right"},
-        "compiled_7slot_motion_prompt": (
+        "prompt": (
             "[CAMERA & LENS] Low-angle medium shot, slow dolly-in, 35mm. "
             "[SUBJECT & SCREEN AXIS] Axonris left-of-center facing right. "
             "[SINGLE ACTION TRAJECTORY] Raises right arm, gauntlet ignites. "
@@ -64,11 +64,11 @@ class TestValidateShotSpec(unittest.TestCase):
 
 class TestValidate7SlotPrompt(unittest.TestCase):
     def test_a_prompt_with_all_7_slots_has_no_errors(self):
-        prompt = _valid_shot()["compiled_7slot_motion_prompt"]
+        prompt = _valid_shot()["prompt"]
         self.assertEqual(shot_spec.validate_7slot_prompt(prompt), [])
 
     def test_missing_one_slot_is_reported_by_name(self):
-        prompt = _valid_shot()["compiled_7slot_motion_prompt"].replace(
+        prompt = _valid_shot()["prompt"].replace(
             "[SECONDARY PHYSICS] Coat hem drifts left in rising heat haze. ", ""
         )
         errors = shot_spec.validate_7slot_prompt(prompt)
@@ -78,6 +78,44 @@ class TestValidate7SlotPrompt(unittest.TestCase):
     def test_empty_prompt_reports_all_7_missing_slots(self):
         errors = shot_spec.validate_7slot_prompt("")
         self.assertEqual(len(errors), 7)
+
+
+class TestShotRole(unittest.TestCase):
+    # G-1248: a shot with no actor on screen (a macro insert, a pillow
+    # shot of empty environment, a symbolic match-cut) has no left/right
+    # facing subject at all -- forcing left/right on every shot rejected
+    # real cinematography like a 1.0s direct-to-camera eye-open insert.
+    def test_insert_macro_role_allows_center_and_camera_facing(self):
+        shot = _valid_shot(shot_role="INSERT_MACRO",
+                            screen_axis={"subject_side": "center", "facing_direction": "camera"})
+        self.assertEqual(shot_spec.validate_shot_spec(shot), [])
+
+    def test_pillow_env_role_allows_none_axis(self):
+        shot = _valid_shot(shot_role="PILLOW_ENV",
+                            screen_axis={"subject_side": "none", "facing_direction": "none"})
+        self.assertEqual(shot_spec.validate_shot_spec(shot), [])
+
+    def test_symbolic_match_cut_role_allows_away_facing(self):
+        shot = _valid_shot(shot_role="SYMBOLIC_MATCH_CUT",
+                            screen_axis={"subject_side": "left", "facing_direction": "away"})
+        self.assertEqual(shot_spec.validate_shot_spec(shot), [])
+
+    def test_primary_action_role_still_requires_strict_left_or_right(self):
+        shot = _valid_shot(shot_role="PRIMARY_ACTION",
+                            screen_axis={"subject_side": "center", "facing_direction": "camera"})
+        errors = shot_spec.validate_shot_spec(shot)
+        self.assertTrue(any("screen_axis" in e for e in errors))
+
+    def test_missing_shot_role_defaults_to_primary_action_strictness(self):
+        shot = _valid_shot()
+        self.assertNotIn("shot_role", shot)
+        shot["screen_axis"] = {"subject_side": "center", "facing_direction": "camera"}
+        errors = shot_spec.validate_shot_spec(shot)
+        self.assertTrue(any("screen_axis" in e for e in errors))
+
+    def test_unknown_shot_role_is_an_error(self):
+        errors = shot_spec.validate_shot_spec(_valid_shot(shot_role="DIRECTORS_CUT"))
+        self.assertTrue(any("shot_role" in e for e in errors))
 
 
 class TestCheckAxisContinuity(unittest.TestCase):
@@ -111,6 +149,250 @@ class TestCheckAxisContinuity(unittest.TestCase):
                            screen_axis={"subject_side": "right", "facing_direction": "left"})
         self.assertEqual(shot_spec.check_axis_continuity(prev, nxt), [])
 
+    def test_a_frame_chain_into_an_insert_macro_is_not_axis_checked(self):
+        # G-1248: an insert cut is a natural bridge in real editing -- it
+        # has no facing subject of its own, so it can never "flip" the axis.
+        prev = _valid_shot(screen_axis={"subject_side": "left", "facing_direction": "right"})
+        nxt = _valid_shot(continuity_mode="FRAME_CHAIN_FROM_PREVIOUS", shot_role="INSERT_MACRO",
+                           screen_axis={"subject_side": "center", "facing_direction": "camera"})
+        self.assertEqual(shot_spec.check_axis_continuity(prev, nxt), [])
+
+    def test_a_frame_chain_out_of_a_pillow_env_is_not_axis_checked(self):
+        prev = _valid_shot(shot_role="PILLOW_ENV",
+                            screen_axis={"subject_side": "none", "facing_direction": "none"})
+        nxt = _valid_shot(continuity_mode="FRAME_CHAIN_FROM_PREVIOUS",
+                           screen_axis={"subject_side": "right", "facing_direction": "left"})
+        self.assertEqual(shot_spec.check_axis_continuity(prev, nxt), [])
+
+
+class TestCheckPacingRhythm(unittest.TestCase):
+    # G-1248 Anti-Monotony Gate: 4+ long (>=4.0s) shots in a row with no
+    # short sensory insert/reaction/match-cut is flagged as a directorial
+    # warning (not a hard error -- pacing is advisory).
+    def test_four_long_shots_in_a_row_triggers_a_pacing_warning(self):
+        shots = [_valid_shot(shot_id=f"S{i}", duration_sec=4.5) for i in range(4)]
+        warnings = shot_spec.check_pacing_rhythm(shots)
+        self.assertEqual(len(warnings), 1)
+        self.assertIn("monoton", warnings[0].lower())
+
+    def test_an_insert_macro_among_long_shots_clears_the_warning(self):
+        shots = [
+            _valid_shot(shot_id="S0", duration_sec=4.5),
+            _valid_shot(shot_id="S1", duration_sec=4.5),
+            _valid_shot(shot_id="S2", duration_sec=1.2, shot_role="INSERT_MACRO",
+                        screen_axis={"subject_side": "center", "facing_direction": "camera"}),
+            _valid_shot(shot_id="S3", duration_sec=4.5),
+            _valid_shot(shot_id="S4", duration_sec=4.5),
+        ]
+        self.assertEqual(shot_spec.check_pacing_rhythm(shots), [])
+
+    def test_three_long_shots_do_not_trigger_the_warning(self):
+        shots = [_valid_shot(shot_id=f"S{i}", duration_sec=4.5) for i in range(3)]
+        self.assertEqual(shot_spec.check_pacing_rhythm(shots), [])
+
+
+class TestDefaultRenderTier(unittest.TestCase):
+    # G-1248: short sensory inserts/pillow shots cost real Higgsfield
+    # credits for zero benefit -- route them to the free parallax tier
+    # by default, same as real TV anime studios do for BG/Harmony plates.
+    def test_short_insert_macro_defaults_to_parallax_free(self):
+        self.assertEqual(shot_spec.default_render_tier("INSERT_MACRO", 1.2), "PARALLAX_FREE")
+
+    def test_short_pillow_env_defaults_to_parallax_free(self):
+        self.assertEqual(shot_spec.default_render_tier("PILLOW_ENV", 2.0), "PARALLAX_FREE")
+
+    def test_long_insert_macro_falls_back_to_higgsfield(self):
+        self.assertEqual(shot_spec.default_render_tier("INSERT_MACRO", 2.5), "HIGGSFIELD_SAKUGA_1080P")
+
+    def test_primary_action_always_defaults_to_higgsfield(self):
+        self.assertEqual(shot_spec.default_render_tier("PRIMARY_ACTION", 1.0), "HIGGSFIELD_SAKUGA_1080P")
+
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestFrozenPhotoTest(unittest.TestCase):
+    """G-1252: PARALLAX_FREE pans/zooms a single frozen photo -- nothing in
+    frame may change shape or state. A deterministic verb check catches a
+    model (Groq) wrongly calling a shape-changing action free, for $0,
+    before any render credits are spent."""
+
+    def test_parallax_free_with_a_pose_changing_verb_is_rejected(self):
+        shot = _valid_shot(
+            render_tier="PARALLAX_FREE",
+            shot_role="INSERT_MACRO",
+            action="Axonris raises his muddy hand toward the pot.",
+        )
+        errors = shot_spec.validate_shot_spec(shot)
+        self.assertTrue(any("raises" in e and "PARALLAX_FREE" in e for e in errors))
+
+    def test_parallax_free_with_a_fire_state_change_verb_is_rejected(self):
+        shot = _valid_shot(
+            render_tier="PARALLAX_FREE",
+            shot_role="INSERT_MACRO",
+            action="The dying spark under the iron pot bursts into a steady orange flame.",
+        )
+        errors = shot_spec.validate_shot_spec(shot)
+        self.assertTrue(any("bursts" in e and "PARALLAX_FREE" in e for e in errors))
+
+    def test_parallax_free_with_a_truly_motionless_action_has_no_frozen_photo_error(self):
+        shot = _valid_shot(
+            render_tier="PARALLAX_FREE",
+            shot_role="PILLOW_ENV",
+            action="Motionless wide shot of wet wooden slum roofs at dusk; slow camera pan right.",
+        )
+        errors = shot_spec.validate_shot_spec(shot)
+        self.assertFalse(any("Frozen-Photo" in e for e in errors))
+
+    def test_sakuga_tier_with_the_same_pose_changing_verb_has_no_frozen_photo_error(self):
+        shot = _valid_shot(
+            render_tier="HIGGSFIELD_SAKUGA_1080P",
+            action="Axonris raises his muddy hand toward the pot.",
+        )
+        errors = shot_spec.validate_shot_spec(shot)
+        self.assertFalse(any("Frozen-Photo" in e for e in errors))
+
+
+class TestCheckEraEnvironmentCoherence(unittest.TestCase):
+    """G-1253: a live re-test (Groq, --scenes 2) showed the LLM can split a
+    reincarnation premise into two scenes on paper but still paste a
+    medieval [ENVIRONMENT LOCK] onto the pre-transition modern-Earth shot.
+    Deterministic backstop, same shape as the Frozen-Photo Test."""
+
+    def test_axonris_slum_shot_with_floating_runic_keyboard_screen_has_no_era_errors(self):
+        # The exact trap G-1253 warned about: our own Visual Anchor gives the
+        # boy a "floating runic keyboard screen" -- this must never be read
+        # as a modern-Earth prop just because it contains the word "keyboard".
+        shot = _valid_shot(
+            environment_lock="narrow muddy medieval slum alley at dusk, mist pooling between huts",
+            action="Axonris lifts his wrist and a floating runic keyboard screen flickers to life.",
+            start_frame="Hand lowered, screen dark.",
+            end_frame="Hand raised, floating runic keyboard screen glowing with runes.",
+        )
+        self.assertEqual(shot_spec.check_era_environment_coherence(shot), [])
+
+    def test_modern_developer_prop_inside_medieval_environment_is_rejected(self):
+        shot = _valid_shot(
+            environment_lock="cold, muddy swamp at early dawn, mist hovering over stagnant water",
+            action="Developer slumps over his mechanical keyboard and monitor at 03:14.",
+            start_frame="Hand on mechanical keyboard.",
+            end_frame="Hand fallen from the mechanical keyboard.",
+        )
+        errors = shot_spec.check_era_environment_coherence(shot)
+        self.assertTrue(any("modern-Earth" in e for e in errors))
+
+    def test_environment_lock_mixing_modern_and_medieval_tokens_is_rejected(self):
+        shot = _valid_shot(
+            environment_lock="a cramped apartment bedroom that somehow borders a muddy medieval swamp",
+        )
+        errors = shot_spec.check_era_environment_coherence(shot)
+        self.assertTrue(any("mixes" in e for e in errors))
+
+    def test_is_avant_shot_with_medieval_environment_lock_is_rejected(self):
+        shot = _valid_shot(
+            is_avant=True,
+            environment_lock="narrow muddy medieval slum alley at dusk",
+        )
+        errors = shot_spec.check_era_environment_coherence(shot)
+        self.assertTrue(any("is_avant" in e for e in errors))
+
+    def test_is_avant_shot_with_modern_environment_lock_has_no_error(self):
+        shot = _valid_shot(
+            is_avant=True,
+            environment_lock="a dim apartment bedroom lit only by a monitor's glow",
+            action="Developer slumps over his mechanical keyboard at 03:14.",
+        )
+        self.assertEqual(shot_spec.check_era_environment_coherence(shot), [])
+
+    def test_post_transition_shot_with_medieval_environment_and_no_modern_props_has_no_error(self):
+        shot = _valid_shot(
+            is_avant=False,
+            environment_lock="narrow muddy medieval slum alley at dusk",
+            action="Axonris opens his eyes in the mud.",
+        )
+        self.assertEqual(shot_spec.check_era_environment_coherence(shot), [])
+
+    def test_environment_lock_is_read_from_compiled_prompt_when_no_explicit_field(self):
+        shot = _valid_shot(
+            action="Developer slumps over his mechanical keyboard and monitor at 03:14.",
+            prompt=(
+                "[CAMERA & LENS] close-up. "
+                "[SUBJECT & SCREEN AXIS] left, facing right. "
+                "[SINGLE ACTION TRAJECTORY] hand slips. "
+                "[SECONDARY PHYSICS] mist swirls. "
+                "[LIGHTING & PALETTE] amber key light. "
+                "[ENVIRONMENT LOCK] cold, muddy swamp at early dawn.\n"
+                "[STABILITY CONSTRAINTS] consistent proportions, no text, no UI."
+            ),
+        )
+        errors = shot_spec.check_era_environment_coherence(shot)
+        self.assertTrue(any("modern-Earth" in e for e in errors))
+
+
+class TestColorCondition(unittest.TestCase):
+    """G-1254 director review: Blaz asked whether the pipeline understands
+    that some prompt details are FIXED (character/environment design,
+    locked by Settei) while others deliberately SHIFT per story beat
+    (color/mood). Grounded via real research in the anime industry's own
+    色指定 (iroshitei) / Color Designation role: a finite, studio-defined
+    set of named "conditions" layered on the locked base palette, each with
+    an explicit (not vibes-based) delta and a story reason -- never a
+    second, free-form art decision per shot."""
+
+    def test_condition_defaults_to_normal_when_absent(self):
+        self.assertEqual(shot_spec.validate_shot_spec(_valid_shot()), [])
+
+    def test_unknown_condition_is_an_error(self):
+        errors = shot_spec.validate_shot_spec(_valid_shot(condition="spooky"))
+        self.assertTrue(any("condition" in e for e in errors))
+
+    def test_non_normal_condition_without_color_delta_is_an_error(self):
+        errors = shot_spec.validate_shot_spec(_valid_shot(condition="night", story_trigger="he reaches the alley"))
+        self.assertTrue(any("color_delta" in e for e in errors))
+
+    def test_non_normal_condition_without_story_trigger_is_an_error(self):
+        errors = shot_spec.validate_shot_spec(
+            _valid_shot(condition="night", color_delta="-15% saturation, cooler blue rim light"))
+        self.assertTrue(any("story_trigger" in e for e in errors))
+
+    def test_non_normal_condition_with_both_fields_filled_has_no_error(self):
+        errors = shot_spec.validate_shot_spec(_valid_shot(
+            condition="night", color_delta="-15% saturation, cooler blue rim light",
+            story_trigger="he reaches the alley"))
+        self.assertFalse(any("condition" in e or "color_delta" in e or "story_trigger" in e for e in errors))
+
+
+class TestDetectYoinHold(unittest.TestCase):
+    # G-1256: measured on 3 official Crunchyroll clips (Frieren, JJK, Solo
+    # Leveling) + sourced via Gemini (pillow shot/Burch 1979, ma/Miyazaki,
+    # tome-e, yoin, Kohara & Niimi 2013) -- a shot held ~3-4x longer than
+    # the scene's other shots, at an emotional or tactical peak, is a real
+    # anime editorial pattern, not every scene needs it, so this is
+    # informational, never a warning/error.
+    def test_a_shot_held_3x_longer_than_the_rest_is_reported(self):
+        shots = [
+            _valid_shot(shot_id="S0", duration_sec=3.0),
+            _valid_shot(shot_id="S1", duration_sec=3.0),
+            _valid_shot(shot_id="S2", duration_sec=3.0),
+            _valid_shot(shot_id="S3", duration_sec=10.0),
+        ]
+        findings = shot_spec.detect_yoin_hold(shots)
+        self.assertEqual(len(findings), 1)
+        self.assertIn("S3", findings[0])
+
+    def test_uniform_shot_lengths_report_nothing(self):
+        shots = [_valid_shot(shot_id=f"S{i}", duration_sec=3.0) for i in range(4)]
+        self.assertEqual(shot_spec.detect_yoin_hold(shots), [])
+
+    def test_too_few_shots_to_compare_reports_nothing(self):
+        shots = [_valid_shot(shot_id="S0", duration_sec=10.0)]
+        self.assertEqual(shot_spec.detect_yoin_hold(shots), [])
+
+    def test_hold_under_3x_is_not_reported(self):
+        shots = [
+            _valid_shot(shot_id="S0", duration_sec=3.0),
+            _valid_shot(shot_id="S1", duration_sec=3.0),
+            _valid_shot(shot_id="S2", duration_sec=5.0),
+        ]
+        self.assertEqual(shot_spec.detect_yoin_hold(shots), [])

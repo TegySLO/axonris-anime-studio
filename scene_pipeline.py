@@ -159,6 +159,19 @@ def generate_scene_breakdown(premise: str, visual_anchor: str, num_scenes: int, 
         raise ValueError("num_scenes must be at least 1")
 
     ten_rule = ("At least one scene must be the Ten (the unexpected turn). " if num_scenes > 1 else "")
+    # G-1253: a live re-test (Groq) merged a reincarnation premise's two
+    # physical worlds into one scene. Ask for an explicit structured
+    # is_avant flag so a fast model can't silently skip the split; the
+    # deterministic error below (and pipeline.check_avant_split downstream
+    # over the finished shots) is the backstop if it still does.
+    requires_avant = num_scenes > 1 and pipeline.requires_avant_scene(premise)
+    avant_rule = (
+        "This premise describes a transition between two physically different worlds (for example a "
+        'death followed by waking up elsewhere). Mark every scene set in the FIRST (pre-transition) '
+        'world with "is_avant": true and every other scene with "is_avant": false. An is_avant scene\'s '
+        "\"location\" must be a different physical place than every non-avant scene's location. "
+        if requires_avant else ""
+    )
     task = f"""Write the scenario for an episode of exactly {num_scenes} scene(s).
 
 PREMISE (written by the author -- this is canon):
@@ -170,7 +183,8 @@ VISUAL ANCHOR (approved look -- never change or contradict it):
 Dramatize only what the premise supports. Do not invent named characters, world rules or backstory; if the
 story needs a decision the premise does not make, put it in "open_questions" for the author instead.
 Cover the premise's events in order, keeping each cause and effect as the author wrote it.
-Each scene has exactly one dramatic function: Ki, Sho, Ten or Ketsu. {ten_rule}Later scenes must follow from earlier ones.
+Each scene has exactly one dramatic function: Ki, Sho, Ten or Ketsu. {ten_rule}{avant_rule}Later scenes must
+follow from earlier ones.
 
 Return:
 {{"scenes": [{{
@@ -178,6 +192,7 @@ Return:
   "function": "Ki",
   "purpose": "the one emotional or story change this scene causes",
   "location": "where, and time of day",
+  "is_avant": false,
   "scenario": "the written scene",
   "dialogue": [{{"speaker": "name", "line": "spoken line"}}],
   "open_questions": ["question for the author"]
@@ -216,6 +231,7 @@ and heard. "dialogue" and "open_questions" may be empty lists."""
                 "function": function,
                 "purpose": _text(scene.get("purpose")),
                 "location": _text(scene.get("location")),
+                "is_avant": scene.get("is_avant") is True,
                 "scenario": _text(scene.get("scenario")),
                 "dialogue": dialogue,
                 "open_questions": [q for q in questions if _text(q)] if isinstance(questions, list) else [],
@@ -223,6 +239,27 @@ and heard. "dialogue" and "open_questions" may be empty lists."""
             })
         if num_scenes > 1 and not any(s["function"] == "Ten" for s in result):
             errors.append("no scene has the function Ten (the unexpected turn)")
+        if requires_avant:
+            avant_scenes = [s for s in result if s["is_avant"]]
+            post_scenes = [s for s in result if not s["is_avant"]]
+            if not avant_scenes:
+                errors.append(
+                    "premise describes a death/reincarnation transition but no scene has is_avant=True "
+                    "(missing a separate pre-transition scene)"
+                )
+            if not post_scenes:
+                errors.append(
+                    "premise describes a death/reincarnation transition but every scene has is_avant=True "
+                    "(missing the post-transition scene)"
+                )
+            if avant_scenes and post_scenes:
+                avant_locs = {s["location"] for s in avant_scenes}
+                post_locs = {s["location"] for s in post_scenes}
+                if avant_locs & post_locs:
+                    errors.append(
+                        "AVANT (pre-transition) and post-transition scenes share an identical location "
+                        f"({sorted(avant_locs & post_locs)}) -- they must be two different physical worlds"
+                    )
         # A half-right breakdown is not something to build shots on.
         return (None if errors else result), errors, notes
 
@@ -290,17 +327,38 @@ def _number(value):
     return number if math.isfinite(number) and not isinstance(value, bool) else None
 
 
-def _to_shot(shot_id: str, scene_id: str, board: dict, camera: dict) -> dict:
+def _to_shot(shot_id: str, scene: dict, board: dict, camera: dict) -> dict:
     """Merge one storyboard entry with its camera decisions into a ShotSpec.
-    Values are normalised to the types shot_spec's validators expect."""
+    Values are normalised to the types shot_spec's validators expect.
+
+    G-1253: is_avant and environment_lock are stamped here from the scene
+    itself -- deterministically, in Python -- not left to a per-shot LLM
+    call to get right every time. This is what actually prevents the live
+    bug (environment_lock drifting away from the scene's real location),
+    not just a check that reports it afterwards."""
     axis = camera.get("screen_axis")
     axis = axis if isinstance(axis, dict) else {}
     return {
         "shot_id": shot_id,
-        "scene_id": scene_id,
+        "scene_id": scene["scene_id"],
+        "is_avant": scene.get("is_avant", False),
+        "environment_lock": scene.get("location", ""),
         "duration_sec": _number(camera.get("duration_sec")),
         "render_tier": _text(camera.get("render_tier")).upper(),
         "continuity_mode": _text(camera.get("continuity_mode")).upper(),
+        # G-1254 director review: shot_role existed in shot_spec.py's Anti-
+        # Monotony Gate (check_pacing_rhythm) and validators, but nothing
+        # here ever asked the model for it or stamped it onto a shot -- so
+        # every real shot silently defaulted to PRIMARY_ACTION forever, and
+        # the gate could never be satisfied by an actual generated episode.
+        "shot_role": _text(camera.get("shot_role")).upper() or "PRIMARY_ACTION",
+        # G-1254: color designation (grounded in the real 色指定 role) --
+        # a finite condition layered on the locked Settei base palette.
+        # "normal" needs nothing else; shot_spec.validate_shot_spec()
+        # requires color_delta + story_trigger for anything else.
+        "condition": _text(camera.get("condition")).lower() or "normal",
+        "color_delta": _text(camera.get("color_delta")),
+        "story_trigger": _text(camera.get("story_trigger")),
         "screen_axis": {k: _text(axis.get(k)).lower() for k in ("subject_side", "facing_direction")},
         "axis_reset_neutral_shot": camera.get("axis_reset_neutral_shot") is True,
         "camera": {k: _text(camera.get(k)) for k in ("shot_size", "lens", "movement", "lighting")},
@@ -381,6 +439,10 @@ Return one flat object with exactly these keys:
   "duration_sec": 4.0,
   "render_tier": "one of the values below",
   "continuity_mode": "one of the values below",
+  "shot_role": "one of the values below",
+  "condition": "normal, unless the scene itself demands otherwise",
+  "color_delta": "",
+  "story_trigger": "",
   "screen_axis": {{"subject_side": "left", "facing_direction": "right"}},
   "axis_reset_neutral_shot": false,
   "shot_size": "one of the values below",
@@ -395,6 +457,14 @@ Allowed values (write only the value itself):
 - continuity_mode: NEW_SCENE = new place, time or subject. FRAME_CHAIN_FROM_PREVIOUS = the same camera continues
   without a cut, starting on the previous shot's last frame, so the shot size stays the same. MATCH_ON_ACTION = cut
   to a new angle on the same subject in the middle of the same action.
+- shot_role: PRIMARY_ACTION = carries the scene's main action. INSERT_MACRO = a short close-up sensory detail
+  (an object, hands, a texture). PILLOW_ENV = a short empty/atmosphere beat with no acting subject. REACTION_HOLD =
+  a short held reaction, no new action. SYMBOLIC_MATCH_CUT = a short visual match between two unlike things. Use a
+  non-PRIMARY_ACTION role for at least one shot in every 3-4 PRIMARY_ACTION shots in a row, or the cut reads flat.
+- condition: leave "normal" unless the scene text itself clearly calls for one of night, dusk, backlit, flashback,
+  emotional_high, danger. Only when NOT "normal": fill color_delta with one short explicit shift (e.g. "-15%
+  saturation, cooler blue rim light") and story_trigger with the one beat that causes it. Do not invent a condition
+  the scene text does not support.
 - subject_side, facing_direction: left or right.
 - shot_size: {', '.join(SHOT_SIZES)}.
 Lighting must be possible at this location. {_palette_rule(visual_anchor)}
@@ -402,14 +472,14 @@ Keep screen_axis the same as the previous shot unless this is NEW_SCENE. Change 
 Set axis_reset_neutral_shot to true only for a deliberate neutral shot on the axis itself."""
 
     def check(data):
-        shot = _to_shot(shot_id, scene["scene_id"], board, data)
+        shot = _to_shot(shot_id, scene, board, data)
         shot["errors"], shot["warnings"] = _check_camera(shot, prev_shot)
         return shot, shot["errors"], shot["warnings"]
 
     try:
         shot, _errors, _notes = _ask("sakuga", task, check, knowledge_dir, lessons_path, llm_tier)
     except LLMOutputError as e:
-        shot = _to_shot(shot_id, scene["scene_id"], board, {})
+        shot = _to_shot(shot_id, scene, board, {})
         shot["errors"], shot["warnings"] = [str(e)], []
     if shot["axis_reset_neutral_shot"]:
         shot["warnings"].append("marked as a deliberate axis reset -- confirm it really is a neutral shot")
@@ -419,19 +489,35 @@ Set axis_reset_neutral_shot to true only for a deliberate neutral shot on the ax
 # -- Video prompt: shot -> seven slots ----------------------------------------
 
 def _assemble_prompt(shot: dict, slots: dict, visual_anchor: str) -> str:
-    """Slot text comes from the LLM; axis and anchor are inserted here so they
-    cannot be paraphrased. An unfilled slot is left out entirely, which is what
-    makes validate_7slot_prompt() report it."""
+    """Slot text comes from the LLM; axis, anchor and environment_lock are
+    inserted here so they cannot be paraphrased. An unfilled slot is left
+    out entirely, which is what makes validate_7slot_prompt() report it.
+
+    G-1253: environment_lock is never taken from the LLM's own answer --
+    it is stamped from shot["environment_lock"] (set deterministically from
+    the scene's own location in _to_shot()), since a per-shot LLM call
+    drifting [ENVIRONMENT LOCK] away from the scene's real physical place
+    was the live bug this closes."""
     lines = []
     for key, header in SLOT_KEYS.items():
-        # Models often repeat the header inside the value.
-        text = _text(slots.get(key)).removeprefix(header).strip()
+        if key == "environment_lock" and shot.get("environment_lock"):
+            text = shot["environment_lock"]
+        else:
+            # Models often repeat the header inside the value.
+            text = _text(slots.get(key)).removeprefix(header).strip()
         if not _is_filled(text):
             continue
         if key == "subject":
             axis = shot["screen_axis"]
             text = f"Subject on screen {axis['subject_side']}, facing {axis['facing_direction']}. {text}"
             if shot["anchor_subject_visible"]:
+                # G-1254 director review: a bare space here read as run-on
+                # prose whenever the model's action text had no trailing
+                # punctuation (e.g. "...on hand and keyboard Axonris: thin
+                # undernourished..."). Force a sentence boundary instead.
+                text = text.rstrip()
+                if text and text[-1] not in ".!?":
+                    text += "."
                 text += f" {visual_anchor.strip()}"
         lines.append(f"{header} {text}")
     return "\n".join(lines)
@@ -547,7 +633,7 @@ def generate_full_episode(premise: str, visual_anchor: str, num_scenes: int, kno
         shots += new_shots
         prev_shot = new_shots[-1]
 
-    preflight = pipeline.preflight_check_shot_list(visual_anchor, shots)
+    preflight = pipeline.preflight_check_shot_list(visual_anchor, shots, premise)
     return {
         "premise": premise,
         "visual_anchor": visual_anchor,
@@ -556,4 +642,5 @@ def generate_full_episode(premise: str, visual_anchor: str, num_scenes: int, kno
         "scene_errors": scene_errors,
         "preflight": preflight,
         "ready_to_generate": bool(shots) and preflight["ok"] and not scene_errors and all(s["valid"] for s in shots),
+        "providers_used": ["openai"],
     }

@@ -2,10 +2,60 @@
 # (tools/anime_studio/studio_knowledge/, grounded in G-1247). Plain dicts,
 # no pydantic -- matches this codebase's existing convention (see
 # axonris-sub-engine/project_verifier.py and friends).
+import re
 
 VALID_RENDER_TIERS = {"HIGGSFIELD_SAKUGA_1080P", "PARALLAX_FREE"}
+
+# G-1252: PARALLAX_FREE pans/zooms ONE frozen still photo -- nothing in
+# frame may change shape, pose or state. A fast model (Groq) kept wrongly
+# calling a hand lift or a flame igniting "free" because neither reads as
+# "a body moving" to it. This is the deterministic backstop so a model's
+# wrong judgment call can't reach the render step for $0 to catch.
+_FROZEN_PHOTO_VERB_RE = re.compile(
+    r"\b("
+    r"raises?|lifts?|lowers?|reaches?|extends?|opens?|closes?|snaps?\s+open|"
+    r"blinks?|turns?|walks?|steps?|runs?|stands?|types?|taps?|writes?|"
+    r"grasps?|grips?|smiles?|bursts?|ignites?|flares?|erupts?|"
+    r"dies?\s+out|extinguishes?|materializes?|vanishes?|shatters?"
+    r")\b",
+    re.IGNORECASE,
+)
 VALID_CONTINUITY_MODES = {"NEW_SCENE", "FRAME_CHAIN_FROM_PREVIOUS", "MATCH_ON_ACTION"}
 VALID_AXIS_SIDES = {"left", "right"}
+
+# G-1248: a shot's role decides how strict its screen-axis rule is. A shot
+# with an actual actor facing a direction (PRIMARY_ACTION, REACTION_HOLD)
+# must commit to strict left/right, same as before. A shot with no acting
+# subject of its own -- a macro insert, an empty pillow shot, a symbolic
+# match-cut -- has nothing to commit a facing direction to.
+VALID_SHOT_ROLES = {
+    "PRIMARY_ACTION", "INSERT_MACRO", "PILLOW_ENV", "SYMBOLIC_MATCH_CUT", "REACTION_HOLD",
+}
+
+# G-1254: grounded in the real anime production role 色指定 (iroshitei) /
+# Color Designation -- a FINITE, studio-defined set of named "conditions"
+# layered on the locked Settei base palette, never a free-form per-shot
+# art decision. "normal" needs nothing extra; any other condition must
+# name its explicit delta and the story beat that licenses it, so this
+# never becomes an uncontrolled per-shot improvisation.
+VALID_CONDITIONS = {"normal", "night", "dusk", "backlit", "flashback", "emotional_high", "danger"}
+_RELAXED_AXIS_SHOT_ROLES = {"INSERT_MACRO", "PILLOW_ENV", "SYMBOLIC_MATCH_CUT"}
+VALID_AXIS_SIDES_RELAXED = {"left", "right", "center", "none"}
+VALID_FACING_DIRS_RELAXED = {"left", "right", "camera", "away", "none"}
+
+# G-1248: short sensory inserts/pillow shots cost real render credits for
+# no benefit -- real TV anime studios paint these as BG/Harmony plates
+# with a light camera drift instead. Route them to the free tier by
+# default unless the shot is long enough to need real motion.
+_FREE_TIER_ROLES = {"INSERT_MACRO", "PILLOW_ENV"}
+_FREE_TIER_MAX_DURATION_SEC = 2.0
+
+# G-1248 Anti-Monotony Gate: this many long shots in a row with no short
+# sensory beat between them reads as flat theatrical pacing, not anime
+# rhythm.
+_MONOTONY_RUN_LENGTH = 4
+_MONOTONY_LONG_SHOT_SEC = 4.0
+_MONOTONY_BREAK_ROLES = {"INSERT_MACRO", "REACTION_HOLD", "SYMBOLIC_MATCH_CUT"}
 
 REQUIRED_7SLOTS = [
     "[CAMERA & LENS]",
@@ -31,18 +81,166 @@ def validate_shot_spec(shot: dict) -> list[str]:
     render_tier = shot.get("render_tier")
     if render_tier not in VALID_RENDER_TIERS:
         errors.append(f"render_tier '{render_tier}' is not one of {sorted(VALID_RENDER_TIERS)}")
+    elif render_tier == "PARALLAX_FREE":
+        action_text = shot.get("action") or ""
+        match = _FROZEN_PHOTO_VERB_RE.search(action_text)
+        if match:
+            errors.append(
+                f"render_tier PARALLAX_FREE conflicts with shape/pose-changing action "
+                f"verb '{match.group(0)}' (fails Frozen-Photo Test; use "
+                f"HIGGSFIELD_SAKUGA_1080P or make the subject motionless)"
+            )
 
     continuity_mode = shot.get("continuity_mode")
     if continuity_mode not in VALID_CONTINUITY_MODES:
         errors.append(f"continuity_mode '{continuity_mode}' is not one of {sorted(VALID_CONTINUITY_MODES)}")
 
+    shot_role = shot.get("shot_role", "PRIMARY_ACTION")
+    if shot_role not in VALID_SHOT_ROLES:
+        errors.append(f"shot_role '{shot_role}' is not one of {sorted(VALID_SHOT_ROLES)}")
+
     axis = shot.get("screen_axis")
     if not axis:
         errors.append("screen_axis is required")
+    elif shot_role in _RELAXED_AXIS_SHOT_ROLES:
+        if (axis.get("subject_side") not in VALID_AXIS_SIDES_RELAXED
+                or axis.get("facing_direction") not in VALID_FACING_DIRS_RELAXED):
+            errors.append(
+                f"screen_axis for shot_role '{shot_role}' must use subject_side in "
+                f"{sorted(VALID_AXIS_SIDES_RELAXED)} and facing_direction in {sorted(VALID_FACING_DIRS_RELAXED)}"
+            )
     elif axis.get("subject_side") not in VALID_AXIS_SIDES or axis.get("facing_direction") not in VALID_AXIS_SIDES:
         errors.append("screen_axis.subject_side and facing_direction must each be 'left' or 'right'")
 
+    condition = shot.get("condition", "normal")
+    if condition not in VALID_CONDITIONS:
+        errors.append(f"condition '{condition}' is not one of {sorted(VALID_CONDITIONS)}")
+    elif condition != "normal":
+        if not shot.get("color_delta"):
+            errors.append("color_delta is required when condition is not 'normal'")
+        if not shot.get("story_trigger"):
+            errors.append("story_trigger is required when condition is not 'normal'")
+
     return errors
+
+
+# G-1253: a live re-test (Groq, --scenes 2) showed the model can split a
+# reincarnation premise into two scenes on paper but still paste a medieval
+# [ENVIRONMENT LOCK] onto the pre-transition modern-Earth shot (the developer
+# at his keyboard at 03:14 ended up in "a cold, muddy swamp"). Deterministic
+# backstop, same shape as the Frozen-Photo Test above.
+#
+# CRITICAL: neither regex below contains a bare "keyboard" or "screen" --
+# our own Visual Anchor gives the boy a "floating runic keyboard screen",
+# and that must never be misread as a modern-Earth prop. Only "mechanical
+# keyboard" (a real modern-Earth object) counts as modern-only.
+_ENV_LOCK_SLOT_RE = re.compile(r"\[ENVIRONMENT LOCK\]\s*(.*?)(?=\n\[|\Z)", re.DOTALL)
+
+_MODERN_EARTH_TOKENS_RE = re.compile(
+    r"\b(apartment|bedroom|office|desk\s+lamp|fluorescent|modern\s+room|city\s+street|urban)\b",
+    re.IGNORECASE,
+)
+_MEDIEVAL_WORLD_RE = re.compile(
+    r"\b(swamp|mud|muddy|slum|medieval|village|tavern|cobblestone|thatched|alley|shack|hearth|cauldron)\b",
+    re.IGNORECASE,
+)
+_MODERN_EARTH_ONLY_RE = re.compile(
+    r"\b(computer|monitor|laptop|pc|desktop|office\s+chair|apartment|bedroom|"
+    r"03:14|03:00|3\s*am|coffee\s+mug|fluorescent|mechanical\s+keyboard)\b",
+    re.IGNORECASE,
+)
+
+
+def extract_environment_lock(shot: dict) -> str:
+    """The [ENVIRONMENT LOCK] text for this shot: the explicit field if the
+    caller (or an earlier pipeline stage) set one, else parsed out of the
+    compiled 7-slot prompt."""
+    explicit = shot.get("environment_lock")
+    if explicit:
+        return explicit
+    match = _ENV_LOCK_SLOT_RE.search(shot.get("prompt") or "")
+    return match.group(1).strip() if match else ""
+
+
+def check_era_environment_coherence(shot: dict) -> list[str]:
+    errors = []
+    env_lock = extract_environment_lock(shot)
+    subject_text = " ".join(filter(None, (
+        shot.get("action"), shot.get("start_frame"), shot.get("end_frame"),
+    )))
+
+    env_is_modern = bool(_MODERN_EARTH_TOKENS_RE.search(env_lock))
+    env_is_medieval = bool(_MEDIEVAL_WORLD_RE.search(env_lock))
+
+    if env_is_modern and env_is_medieval:
+        errors.append(
+            f"[ENVIRONMENT LOCK] mixes a modern-Earth token with a medieval-world token in one "
+            f"location ({env_lock!r}) -- one scene is always exactly one physical world"
+        )
+
+    modern_prop = _MODERN_EARTH_ONLY_RE.search(subject_text)
+    if modern_prop and env_is_medieval:
+        errors.append(
+            f"modern-Earth prop/action '{modern_prop.group(0)}' placed inside a medieval/natural "
+            f"[ENVIRONMENT LOCK] ({env_lock!r}) -- must belong to the sc00_avant scene with a "
+            f"modern interior environment"
+        )
+
+    if shot.get("is_avant") and env_is_medieval:
+        errors.append(
+            f"is_avant shot (pre-transition modern Earth) has a medieval [ENVIRONMENT LOCK] "
+            f"({env_lock!r}) -- the scene split did not actually change physical location"
+        )
+
+    return errors
+
+
+def default_render_tier(shot_role: str, duration_sec: float) -> str:
+    if shot_role in _FREE_TIER_ROLES and duration_sec <= _FREE_TIER_MAX_DURATION_SEC:
+        return "PARALLAX_FREE"
+    return "HIGGSFIELD_SAKUGA_1080P"
+
+
+def check_pacing_rhythm(shots: list[dict]) -> list[str]:
+    run_length = 0
+    for shot in shots:
+        is_long = (shot.get("duration_sec") or 0) >= _MONOTONY_LONG_SHOT_SEC
+        is_break = shot.get("shot_role") in _MONOTONY_BREAK_ROLES
+        if is_long and not is_break:
+            run_length += 1
+            if run_length >= _MONOTONY_RUN_LENGTH:
+                return [
+                    f"Monotonous theatrical pacing: {run_length}+ long shots in a row "
+                    "without sensory insert or reaction cut"
+                ]
+        else:
+            run_length = 0
+    return []
+
+
+_YOIN_HOLD_RATIO = 3.0
+
+
+def detect_yoin_hold(shots: list[dict]) -> list[str]:
+    """G-1256: measured on 3 official clips + sourced via Gemini (pillow
+    shot/Burch 1979, ma/Miyazaki, tome-e, yoin, Kohara & Niimi 2013) -- a
+    shot held ~3x+ longer than the scene's other shots, at an emotional or
+    tactical peak, is a real anime editorial pattern. Informational only:
+    not every scene needs one, so this never blocks generation."""
+    if len(shots) < 2:
+        return []
+    durations = [shot.get("duration_sec") or 0 for shot in shots]
+    findings = []
+    for i, shot in enumerate(shots):
+        others = durations[:i] + durations[i + 1:]
+        others_mean = sum(others) / len(others) if others else 0
+        if others_mean > 0 and durations[i] >= _YOIN_HOLD_RATIO * others_mean:
+            findings.append(
+                f"{shot.get('shot_id', i)}: held {durations[i]}s, "
+                f"{durations[i] / others_mean:.1f}x the other shots' average "
+                f"({others_mean:.1f}s) -- likely an intentional yoin/pillow hold"
+            )
+    return findings
 
 
 def validate_7slot_prompt(prompt: str) -> list[str]:
@@ -53,6 +251,12 @@ def check_axis_continuity(prev_shot: dict, next_shot: dict) -> list[str]:
     if next_shot.get("continuity_mode") != "FRAME_CHAIN_FROM_PREVIOUS":
         return []
     if next_shot.get("axis_reset_neutral_shot"):
+        return []
+    # G-1248: an insert/pillow/match-cut shot has no facing subject of its
+    # own -- it's a natural editorial bridge, not a continuity break,
+    # whichever side of the cut it's on.
+    if (prev_shot.get("shot_role") in _RELAXED_AXIS_SHOT_ROLES
+            or next_shot.get("shot_role") in _RELAXED_AXIS_SHOT_ROLES):
         return []
 
     prev_axis = prev_shot.get("screen_axis", {})

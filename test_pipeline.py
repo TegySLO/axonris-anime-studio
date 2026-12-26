@@ -51,6 +51,98 @@ class TestPreflightCheckShotList(unittest.TestCase):
         self.assertIn("S02", report["shot_errors"])
         self.assertFalse(report["ok"])
 
+    def test_axis_continuity_break_between_two_shots_is_reported(self):
+        # G-1248 finding: preflight only ever called validate_shot_spec
+        # per-shot -- it never actually called check_axis_continuity, so a
+        # screen-flip across a frame-chained cut slipped through for free.
+        prev = dict(_VALID_SHOT, shot_id="S01",
+                    screen_axis={"subject_side": "left", "facing_direction": "right"})
+        flipped = dict(_VALID_SHOT, shot_id="S02", continuity_mode="FRAME_CHAIN_FROM_PREVIOUS",
+                       screen_axis={"subject_side": "right", "facing_direction": "left"})
+        report = pipeline.preflight_check_shot_list(_VALID_ANCHOR, [prev, flipped])
+        self.assertFalse(report["ok"])
+        self.assertIn("S02", report["shot_errors"])
+        self.assertTrue(any("axis" in e.lower() for e in report["shot_errors"]["S02"]))
+
+    def test_7slot_prompt_errors_are_reported_when_the_shot_has_one(self):
+        # Real shots from scene_pipeline.py store the compiled 7-slot text
+        # under shot["prompt"] (see scene_pipeline.py's _write_prompt()) --
+        # not under "compiled_7slot_motion_prompt". Before this test, preflight
+        # only ever looked for the latter key, so validate_7slot_prompt()
+        # never actually ran against a real generated shot.
+        shot_with_bad_prompt = dict(_VALID_SHOT, prompt="too short")
+        report = pipeline.preflight_check_shot_list(_VALID_ANCHOR, [shot_with_bad_prompt])
+        self.assertFalse(report["ok"])
+        self.assertTrue(any("missing required slot" in e for e in report["shot_errors"]["S01"]))
+
+    def test_pacing_warnings_do_not_affect_ok_but_are_reported(self):
+        # G-1248 Anti-Monotony Gate: a directorial warning, not a hard
+        # error -- it must not flip `ok` to False.
+        shots = [dict(_VALID_SHOT, shot_id=f"S{i}", duration_sec=4.5) for i in range(4)]
+        report = pipeline.preflight_check_shot_list(_VALID_ANCHOR, shots)
+        self.assertTrue(report["ok"])
+        self.assertEqual(len(report["pacing_warnings"]), 1)
+
+    def test_era_environment_coherence_errors_are_reported_under_their_shot_id(self):
+        bad = dict(_VALID_SHOT, environment_lock="cold, muddy swamp at early dawn",
+                   action="Developer slumps over his mechanical keyboard at 03:14.")
+        report = pipeline.preflight_check_shot_list(_VALID_ANCHOR, [bad])
+        self.assertFalse(report["ok"])
+        self.assertTrue(any("modern-Earth" in e for e in report["shot_errors"]["S01"]))
+
+
+_DEATH_PREMISE = (
+    "He dies at his desk at 03:14, slumped over his keyboard. He wakes up face-down in "
+    "the mud of a medieval slum, reborn as a twelve-year-old orphan."
+)
+
+
+class TestCheckAvantSplit(unittest.TestCase):
+    """G-1253: a reincarnation premise must produce at least one is_avant=True
+    (pre-transition) shot and at least one is_avant=False (post-transition)
+    shot, in two physically different [ENVIRONMENT LOCK] worlds -- otherwise
+    a fast model silently merges both worlds into one scene."""
+
+    def test_non_transition_premise_requires_nothing(self):
+        self.assertEqual(pipeline.check_avant_split("A quiet day at the forge.", []), [])
+
+    def test_transition_premise_with_no_avant_shot_at_all_is_rejected(self):
+        shots = [dict(_VALID_SHOT, environment_lock="narrow muddy medieval slum alley")]
+        errors = pipeline.check_avant_split(_DEATH_PREMISE, shots)
+        self.assertTrue(any("is_avant=True" in e for e in errors))
+
+    def test_transition_premise_with_only_avant_shots_is_rejected(self):
+        shots = [dict(_VALID_SHOT, is_avant=True, environment_lock="a dim apartment bedroom")]
+        errors = pipeline.check_avant_split(_DEATH_PREMISE, shots)
+        self.assertTrue(any("is_avant=True" in e for e in errors) or
+                         any("every shot" in e for e in errors))
+
+    def test_transition_premise_with_avant_and_post_sharing_one_environment_is_rejected(self):
+        shots = [
+            dict(_VALID_SHOT, shot_id="S01", is_avant=True, environment_lock="cold, muddy swamp at dawn"),
+            dict(_VALID_SHOT, shot_id="S02", is_avant=False, environment_lock="cold, muddy swamp at dawn"),
+        ]
+        errors = pipeline.check_avant_split(_DEATH_PREMISE, shots)
+        self.assertTrue(any("share" in e for e in errors))
+
+    def test_transition_premise_with_properly_split_scenes_has_no_errors(self):
+        shots = [
+            dict(_VALID_SHOT, shot_id="S01", is_avant=True, environment_lock="a dim apartment bedroom"),
+            dict(_VALID_SHOT, shot_id="S02", is_avant=False, environment_lock="narrow muddy medieval slum alley"),
+        ]
+        self.assertEqual(pipeline.check_avant_split(_DEATH_PREMISE, shots), [])
+
+    def test_preflight_wires_in_avant_split_errors_when_premise_is_passed(self):
+        shots = [dict(_VALID_SHOT, environment_lock="narrow muddy medieval slum alley")]
+        report = pipeline.preflight_check_shot_list(_VALID_ANCHOR, shots, premise=_DEATH_PREMISE)
+        self.assertFalse(report["ok"])
+        self.assertTrue(any("is_avant=True" in e for e in report["avant_errors"]))
+
+    def test_preflight_without_a_premise_argument_skips_the_avant_check(self):
+        shots = [dict(_VALID_SHOT, environment_lock="narrow muddy medieval slum alley")]
+        report = pipeline.preflight_check_shot_list(_VALID_ANCHOR, shots)
+        self.assertEqual(report["avant_errors"], [])
+
 
 if __name__ == "__main__":
     unittest.main()
