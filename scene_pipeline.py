@@ -129,8 +129,13 @@ def _is_filled(value) -> bool:
     return bool(_text(value)) and not _PLACEHOLDER_RE.search(_text(value))
 
 
-def _palette_rule(visual_anchor: str) -> str:
-    colors = list(dict.fromkeys(_HEX_RE.findall(visual_anchor)))
+def _palette_rule(visual_anchor: str, exclude: frozenset[str] | set[str] = frozenset()) -> str:
+    """exclude lets a caller keep a story's reveal-only signature color(s)
+    (e.g. a power that doesn't exist yet in an avant/pre-reveal shot) out of
+    the allowed list. Empty by default, so a story with no such split sees
+    no change in behavior."""
+    excluded_lower = {c.lower() for c in exclude}
+    colors = [c for c in dict.fromkeys(_HEX_RE.findall(visual_anchor)) if c.lower() not in excluded_lower]
     if not colors:
         return "Name light colors in words; do not write hex codes."
     return f"The only hex codes you may write are {', '.join(colors)}; name any other light color in words."
@@ -524,8 +529,14 @@ def _assemble_prompt(shot: dict, slots: dict, visual_anchor: str) -> str:
 
 
 def _write_prompt(scene: dict, shot: dict, visual_anchor: str, knowledge_dir: str, lessons_path: str,
-                  llm_tier: str) -> None:
-    """Fill shot['prompt'] and add any remaining prompt problems to the shot."""
+                  llm_tier: str, avant_excluded_colors: frozenset[str] | set[str] = frozenset()) -> None:
+    """Fill shot['prompt'] and add any remaining prompt problems to the shot.
+
+    avant_excluded_colors only applies to a shot with is_avant True (a
+    pre-reveal/before-the-story's-power-exists shot) -- it never restricts
+    a shot after the reveal, and is empty by default for any story that has
+    no such split."""
+    exclude = avant_excluded_colors if shot.get("is_avant") else frozenset()
     brief = {k: shot[k] for k in ("duration_sec", "continuity_mode", "screen_axis", "camera", "action",
                                   "start_frame", "end_frame", "anchor_subject_visible")}
     task = f"""Write the video prompt for this one shot, as seven slots.
@@ -550,9 +561,10 @@ Return:
   "stability": "consistent proportions, clean linework, single continuous shot, no text, no subtitles, no UI"
 }}
 All seven together: 60-80 words. Concrete physical description only, no poetic language. Do not repeat slot names in the text.
-{_palette_rule(visual_anchor)}"""
+{_palette_rule(visual_anchor, exclude=exclude)}"""
 
-    allowed_hex = {h.lower() for h in _HEX_RE.findall(visual_anchor)}
+    excluded_lower = {c.lower() for c in exclude}
+    allowed_hex = {h.lower() for h in _HEX_RE.findall(visual_anchor)} - excluded_lower
 
     def check(data):
         prompt = _assemble_prompt(shot, data, visual_anchor)
@@ -576,12 +588,14 @@ All seven together: 60-80 words. Concrete physical description only, no poetic l
 # -- Public entry points ------------------------------------------------------
 
 def generate_shots_for_scene(scene: dict, visual_anchor: str, prev_shot: dict | None, knowledge_dir: str,
-                             lessons_path: str, llm_tier: str = "tier_1") -> list[dict]:
+                             lessons_path: str, llm_tier: str = "tier_1",
+                             avant_excluded_colors: frozenset[str] | set[str] = frozenset()) -> list[dict]:
     """One written scene -> 1-3 ShotSpec dicts with finished prompts.
 
     Each shot carries 'valid', 'errors' (validator failures left after the
     retry) and 'warnings' (house-style misses for a human to judge). Raises
     LLMOutputError only when the scene could not be broken into shots at all.
+    avant_excluded_colors: see _write_prompt.
     """
     boards = _storyboard(scene, visual_anchor, knowledge_dir, lessons_path, llm_tier)
     shots = []
@@ -595,7 +609,8 @@ def generate_shots_for_scene(scene: dict, visual_anchor: str, prev_shot: dict | 
             shot["errors"].append("prompt not written: fix the shot spec first")
         else:
             try:
-                _write_prompt(scene, shot, visual_anchor, knowledge_dir, lessons_path, llm_tier)
+                _write_prompt(scene, shot, visual_anchor, knowledge_dir, lessons_path, llm_tier,
+                              avant_excluded_colors=avant_excluded_colors)
             except LLMOutputError as e:
                 shot["errors"].append(str(e))
         shot["valid"] = not shot["errors"]
@@ -605,7 +620,8 @@ def generate_shots_for_scene(scene: dict, visual_anchor: str, prev_shot: dict | 
 
 
 def generate_full_episode(premise: str, visual_anchor: str, num_scenes: int, knowledge_dir: str,
-                          lessons_path: str, llm_tier: str = "tier_1") -> dict:
+                          lessons_path: str, llm_tier: str = "tier_1",
+                          avant_excluded_colors: frozenset[str] | set[str] = frozenset()) -> dict:
     """Write a whole episode and pre-flight it.
 
     A malformed Visual Anchor raises before any LLM call, since it ends up in
@@ -613,6 +629,11 @@ def generate_full_episode(premise: str, visual_anchor: str, num_scenes: int, kno
     rest of the episode is still written. Only 'ready_to_generate' answers "may
     credits be spent?": preflight alone does not look at prompts or at scenes
     that produced no shots.
+
+    avant_excluded_colors: hex codes (from visual_anchor) that must not be
+    used in any shot whose scene has is_avant=True -- a signature color for
+    a power/state that doesn't exist yet at that point in the story. Empty
+    by default; a story with no avant/reveal split is unaffected.
     """
     anchor_errors = settei.validate_visual_anchor_string(visual_anchor)
     if anchor_errors:
@@ -625,7 +646,8 @@ def generate_full_episode(premise: str, visual_anchor: str, num_scenes: int, kno
     for scene in scenes:
         try:
             new_shots = generate_shots_for_scene(
-                scene, visual_anchor, prev_shot, knowledge_dir, lessons_path, llm_tier)
+                scene, visual_anchor, prev_shot, knowledge_dir, lessons_path, llm_tier,
+                avant_excluded_colors=avant_excluded_colors)
         except LLMOutputError as e:
             scene_errors[scene["scene_id"]] = str(e)
             prev_shot = None  # nothing to chain from across the gap

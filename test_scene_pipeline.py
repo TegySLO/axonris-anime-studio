@@ -460,3 +460,24 @@ class TestFullEpisode(PipelineTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestPaletteRuleAvantExclusion(unittest.TestCase):
+    """2026-12-26 (G-1257 real repro): a generated pre-reveal/avant shot used
+    #ff8a3d -- the protagonist's post-reveal power signature color -- for an
+    ordinary monitor-error flash, because _palette_rule() allowed every color
+    in the Visual Anchor regardless of whether the shot takes place before
+    the character the Anchor describes even exists in the story. An optional
+    exclude set lets a caller who knows which colors are reveal-only keep
+    them out of avant shots, while defaulting to today's behavior (no
+    exclusion) for every other story."""
+
+    def test_no_exclusion_allows_every_anchor_color_same_as_before(self):
+        rule = sp._palette_rule("KAI: coat #15100c, gauntlet #ff8a3d.")
+        self.assertIn("#15100c", rule)
+        self.assertIn("#ff8a3d", rule)
+
+    def test_excluded_colors_are_left_out_of_the_allowed_list(self):
+        rule = sp._palette_rule("KAI: coat #15100c, gauntlet #ff8a3d.", exclude={"#ff8a3d"})
+        self.assertIn("#15100c", rule)
+        self.assertNotIn("#ff8a3d", rule)

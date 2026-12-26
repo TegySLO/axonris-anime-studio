@@ -396,3 +396,29 @@ class TestDetectYoinHold(unittest.TestCase):
             _valid_shot(shot_id="S2", duration_sec=5.0),
         ]
         self.assertEqual(shot_spec.detect_yoin_hold(shots), [])
+
+
+class TestFrozenPhotoTestCatchesLightStateChangeVerbs(unittest.TestCase):
+    """2026-12-26 (G-1257 real repro): a live generation marked a PARALLAX_FREE
+    shot whose action was 'impact -- the screen flashes error and the power
+    cuts' as valid. 'flashes' and 'cuts' are shape/state-changing just like
+    'raises'/'bursts' (a screen turning off, a light flaring) but weren't in
+    the verb list, so the Frozen-Photo Test missed them."""
+
+    def test_parallax_free_with_a_screen_flash_and_power_cut_is_rejected(self):
+        shot = _valid_shot(
+            render_tier="PARALLAX_FREE",
+            shot_role="INSERT_MACRO",
+            action="impact -- the screen flashes error and the power cuts",
+        )
+        errors = shot_spec.validate_shot_spec(shot)
+        self.assertTrue(any("PARALLAX_FREE" in e for e in errors))
+
+    def test_parallax_free_with_a_flicker_or_darken_verb_is_rejected(self):
+        shot = _valid_shot(
+            render_tier="PARALLAX_FREE",
+            shot_role="INSERT_MACRO",
+            action="The lamp flickers once more, then the room darkens.",
+        )
+        errors = shot_spec.validate_shot_spec(shot)
+        self.assertTrue(any("PARALLAX_FREE" in e for e in errors))

@@ -113,6 +113,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out", required=True, help="markdown file to write (a .json is written next to it)")
     parser.add_argument("--title", default="Production bible")
     parser.add_argument("--tier", default="tier_1")
+    parser.add_argument("--avant-excluded-colors", default="",
+                        help="comma-separated hex codes (from --anchor) that must not appear in any "
+                             "pre-reveal/is_avant shot -- e.g. a power's signature color before it exists "
+                             "yet in the story. Leave empty for a story with no such split.")
     args = parser.parse_args(argv)
     if not args.out.lower().endswith(".md"):
         parser.error("--out must end in .md")
@@ -121,8 +125,10 @@ def main(argv: list[str] | None = None) -> int:
         premise = f.read().strip()
     with open(args.anchor, encoding="utf-8") as f:
         anchor = f.read().strip()
+    avant_excluded_colors = {c.strip() for c in args.avant_excluded_colors.split(",") if c.strip()}
     episode = scene_pipeline.generate_full_episode(
-        premise, anchor, args.scenes, knowledge, os.path.join(knowledge, "lessons_learned.jsonl"), args.tier)
+        premise, anchor, args.scenes, knowledge, os.path.join(knowledge, "lessons_learned.jsonl"), args.tier,
+        avant_excluded_colors=avant_excluded_colors)
     write_production_bible(episode, args.out, args.title)
     print(f"{args.out}: {'checks passed' if episode['ready_to_generate'] else 'NOT READY, see the top of the file'}")
     return 0 if episode["ready_to_generate"] else 1

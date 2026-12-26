@@ -16,7 +16,9 @@ _FROZEN_PHOTO_VERB_RE = re.compile(
     r"raises?|lifts?|lowers?|reaches?|extends?|opens?|closes?|snaps?\s+open|"
     r"blinks?|turns?|walks?|steps?|runs?|stands?|types?|taps?|writes?|"
     r"grasps?|grips?|smiles?|bursts?|ignites?|flares?|erupts?|"
-    r"dies?\s+out|extinguishes?|materializes?|vanishes?|shatters?"
+    r"dies?\s+out|extinguishes?|materializes?|vanishes?|shatters?|"
+    r"flash(?:es)?|flicker(?:s)?|darkens?|cuts?|powers?\s+down|shorts?\s+out|"
+    r"goes?\s+dark"
     r")\b",
     re.IGNORECASE,
 )
