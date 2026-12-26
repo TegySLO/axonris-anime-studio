@@ -36,6 +36,26 @@ showrunner  (zgodba + lik -> napisane scene)
 | `studio_knowledge/*.md` | Pravila stroke (180-stopinjsko pravilo osi, sakuga terminologija, 7-delni format prompta...) — to berejo persone, ne ti neposredno, a lahko jih prebereš če te zanima od kod pravila. |
 | `sample_output/` | Pravi, že narejen primer (zgodba o Axonrisu) — poglej `axonris_2_scenes.md` da vidiš končni izgled, preden sam karkoli poganjaš. |
 
+## 1b. Tri stvari, ki jih bo rezultat zdaj znal, pa jih prej ni (26.12. sync)
+
+Ko odpreš `.md`/`.json` rezultat, lahko naletiš na te tri nove pojme —
+tukaj je kratka razlaga (za tebe in za ChatGPT, če ju ne pozna):
+
+- **AVANT scena** (`is_avant`): če tvoja zgodba opisuje prehod med dvema
+  fizično različnima svetovoma (npr. smrt -> prebujenje nekje drugje),
+  sistem to zdaj samodejno prepozna in zahteva LOČENO sceno za "pred" in
+  "po" — da LLM ne stlači obeh svetov v en sam zmeden prizor.
+- **shot_role** (vloga kadra): vsak kader zdaj dobi oznako (npr. glavna
+  akcija, kratek vrinek, reakcijski kader) — to pomaga ritmu videa, da ni
+  vsak kader enako dolg in enako "pomemben", tako kot pravi animeji.
+- **Color Designation** (barvna zasnova): če scenarij zahteva spremembo
+  svetlobe/barve (npr. noč, požar, magija), mora prompt zdaj eksplicitno
+  povedati OD KOD ta sijaj prihaja (en sam vir, ne "avra okoli lika") —
+  to prepreči nenamerne magične učinke na liku, ki jih scenarij ni prosil.
+
+Če kateri od teh treh v rezultatu manjka ali je nesmiseln, je to real bug
+— povej Blazu (glej razdelek 4 spodaj).
+
 ## 2. Kako ga poganjaš (3 koraki)
 
 **Korak 1 — namesti Python odvisnosti (enkrat):**
