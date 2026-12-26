@@ -691,3 +691,29 @@ class TestProductionBibleWarnsWhenWorldPhysicsGuardIsOff(unittest.TestCase):
     def test_no_warning_when_guard_is_on(self):
         text = production_bible.render_production_bible(self._episode(True))
         self.assertNotIn("WORLD PHYSICS GUARD OFF", text)
+
+
+class TestProvidersUsedReportsTheRealModelNotAHardcodedLiteral(unittest.TestCase):
+    """2026-12-26 (prompt-library audit P-6/MUST-3): providers_used was a
+    hardcoded ["openai"] literal, so it never actually reflected which model
+    answered -- an OPENAI_MODEL override, or a future provider swap, would
+    go unrecorded. generate_full_episode() should stamp the real model
+    llm_client.get_model() returns."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.lessons = os.path.join(self.tmp.name, "lessons.jsonl")
+
+    def use(self, *replies):
+        client = FakeClient(*replies)
+        patcher = mock.patch("llm_client.get_client", return_value=client)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return client
+
+    def test_providers_used_reports_the_real_configured_model(self):
+        self.use({"scenes": [scene()]}, {"shots": [board()]}, camera(), slots())
+        with mock.patch("llm_client.get_model", return_value="gpt-4.1-custom"):
+            episode = sp.generate_full_episode("A smith wakes.", ANCHOR, 1, KNOWLEDGE, self.lessons)
+        self.assertEqual(episode["providers_used"], ["gpt-4.1-custom"])
