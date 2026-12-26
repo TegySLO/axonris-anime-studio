@@ -73,6 +73,14 @@ REQUIRED_7SLOTS = [
 ]
 
 
+def find_frozen_photo_violation(action_text: str) -> str | None:
+    """The matched shape/pose-changing verb in action_text, or None if it
+    reads as motionless. Public wrapper so other modules (scene_pipeline.py's
+    free-tier cost note) don't reach into the private regex directly."""
+    match = _FROZEN_PHOTO_VERB_RE.search(action_text or "")
+    return match.group(0) if match else None
+
+
 def validate_shot_spec(shot: dict) -> list[str]:
     errors = []
 
@@ -87,12 +95,11 @@ def validate_shot_spec(shot: dict) -> list[str]:
     if render_tier not in VALID_RENDER_TIERS:
         errors.append(f"render_tier '{render_tier}' is not one of {sorted(VALID_RENDER_TIERS)}")
     elif render_tier == "PARALLAX_FREE":
-        action_text = shot.get("action") or ""
-        match = _FROZEN_PHOTO_VERB_RE.search(action_text)
-        if match:
+        verb = find_frozen_photo_violation(shot.get("action") or "")
+        if verb:
             errors.append(
                 f"render_tier PARALLAX_FREE conflicts with shape/pose-changing action "
-                f"verb '{match.group(0)}' (fails Frozen-Photo Test; use "
+                f"verb '{verb}' (fails Frozen-Photo Test; use "
                 f"HIGGSFIELD_SAKUGA_1080P or make the subject motionless)"
             )
 

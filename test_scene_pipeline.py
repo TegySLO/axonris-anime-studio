@@ -512,3 +512,44 @@ class TestAssemblePromptNeverPastesAnchorIntoAvantShots(unittest.TestCase):
         shot = self._shot(is_avant=False, anchor_subject_visible=True)
         prompt = sp._assemble_prompt(shot, {"subject": "kneeling in mud"}, "KAI: orange gauntlet #ff8a3d.")
         self.assertIn("#ff8a3d", prompt)
+
+
+class TestCheckCameraFreeTierCostAwareness(unittest.TestCase):
+    """2026-12-26 (Muse review, confirmed by grep): shot_spec.default_render_tier()
+    (doc 04:87-89's documented "INSERT_MACRO/PILLOW_ENV shots up to 2.0s go to
+    PARALLAX_FREE by default") was never called anywhere in the pipeline --
+    dead code, so a model's choice of the paid tier for a shot that could
+    have been free went unnoticed. This surfaces it as a cost note rather
+    than silently overriding the model (which might have a real reason:
+    e.g. genuine motion inside that duration that the Frozen-Photo Test
+    would then have to catch separately)."""
+
+    def _shot(self, shot_role, duration_sec, render_tier, action="A calm, motionless detail."):
+        return {
+            "duration_sec": duration_sec, "camera": {"shot_size": "CLOSE_UP", "lens": "x", "movement": "x",
+                                                      "lighting": "x"},
+            "continuity_mode": "NEW_SCENE", "shot_role": shot_role, "render_tier": render_tier,
+            "action": action, "axis_reset_neutral_shot": False,
+            "screen_axis": {"subject_side": "left", "facing_direction": "right"},
+            "condition": "normal", "color_delta": "", "story_trigger": "",
+        }
+
+    def test_notes_a_paid_tier_insert_that_could_have_been_free(self):
+        shot = self._shot("INSERT_MACRO", 1.5, "HIGGSFIELD_SAKUGA_1080P")
+        _errors, notes = sp._check_camera(shot, None)
+        self.assertTrue(any("could use the free PARALLAX_FREE tier" in n for n in notes))
+
+    def test_no_note_when_already_on_the_free_tier(self):
+        shot = self._shot("INSERT_MACRO", 1.5, "PARALLAX_FREE")
+        _errors, notes = sp._check_camera(shot, None)
+        self.assertFalse(any("could use the free" in n for n in notes))
+
+    def test_no_note_for_primary_action_shots(self):
+        shot = self._shot("PRIMARY_ACTION", 1.5, "HIGGSFIELD_SAKUGA_1080P")
+        _errors, notes = sp._check_camera(shot, None)
+        self.assertFalse(any("could use the free" in n for n in notes))
+
+    def test_no_note_when_the_action_has_real_motion(self):
+        shot = self._shot("INSERT_MACRO", 1.5, "HIGGSFIELD_SAKUGA_1080P", action="Axonris raises his hand.")
+        _errors, notes = sp._check_camera(shot, None)
+        self.assertFalse(any("could use the free" in n for n in notes))

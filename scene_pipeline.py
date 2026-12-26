@@ -389,6 +389,18 @@ def _check_camera(shot: dict, prev: dict | None) -> tuple[list[str], list[str]]:
     if duration and duration > 0 and not MIN_SHOT_SEC <= duration <= MAX_SHOT_SEC:
         notes.append(f"duration_sec {duration:g} is outside {MIN_SHOT_SEC:g}-{MAX_SHOT_SEC:g} s for a single action")
 
+    # doc 04:87-89: INSERT_MACRO/PILLOW_ENV shots up to 2.0s default to the
+    # free PARALLAX_FREE tier -- shot_spec.default_render_tier() existed but
+    # was never called anywhere (Muse review, 2026-12-26). A note, not an
+    # override: the model may have picked the paid tier for a real reason
+    # the Frozen-Photo verb scan would also catch, so only flag it when the
+    # action genuinely has no motion verb either.
+    if (shot["render_tier"] != "PARALLAX_FREE"
+            and shot_spec.default_render_tier(shot["shot_role"], duration or 0) == "PARALLAX_FREE"
+            and not shot_spec.find_frozen_photo_violation(shot.get("action") or "")):
+        notes.append(f"this {shot['shot_role']} shot ({duration:g}s) could use the free PARALLAX_FREE tier "
+                     f"instead of {shot['render_tier']}")
+
     mode = shot["continuity_mode"]
     if prev is None:
         if mode in ("FRAME_CHAIN_FROM_PREVIOUS", "MATCH_ON_ACTION"):

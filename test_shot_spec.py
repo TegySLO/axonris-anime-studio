@@ -468,3 +468,15 @@ class TestFrozenPhotoTestStemsGerundsAndFixesStandsFalsePositive(unittest.TestCa
         )
         errors = shot_spec.validate_shot_spec(shot)
         self.assertTrue(any("PARALLAX_FREE" in e for e in errors))
+
+
+class TestFrozenPhotoVerbPublicHelper(unittest.TestCase):
+    """find_frozen_photo_violation() is the public wrapper other modules
+    (scene_pipeline.py's cost-awareness note) use instead of reaching into
+    the private _FROZEN_PHOTO_VERB_RE directly."""
+
+    def test_returns_the_matched_verb_for_motion_text(self):
+        self.assertEqual(shot_spec.find_frozen_photo_violation("Axonris raises his hand."), "raises")
+
+    def test_returns_none_for_motionless_text(self):
+        self.assertIsNone(shot_spec.find_frozen_photo_violation("A calm, motionless detail."))
