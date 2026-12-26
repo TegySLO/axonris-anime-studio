@@ -88,6 +88,15 @@ To je namenoma napisano tako, da ga lahko TI (ali tvoj ChatGPT) spremeniš:
 - Pravila stroke so v `studio_knowledge/*.md` — če se ti zdi kakšno pravilo
   narobe ali manjkajoče, ga lahko tam urediš (persone ga berejo vsakič znova,
   nič ni "zapečeno" v kodi).
+- Če tvoja zgodba ima svoja strogo postavljena pravila (npr. "magija lahko
+  naredi X, nikoli Y", "ta lik nima naprave, samo ta en specifičen videz
+  moči") in se ti je kdaj zgodilo, da je slika/kader dodal nekaj, česar ne
+  bi smel (tudi če je bilo tehnično utemeljeno z zgodbo, pa nisi vedel da
+  je) — ustvari `studio_knowledge/00_world_physics.md` s svojimi pravili
+  (vsako pravilo naj bo dobeseden citat ali direktna posledica tvoje
+  premise/anchorja, ne izmišljeno). Ta datoteka je OPCIJSKA — če je ni, vse
+  deluje enako kot prej. Če obstaja, jo `persona_prompt.py` samodejno
+  naloži pred VSAKO personino lastno pravilo stroke.
 - Če najdeš bug, ali bi rad dodal funkcijo (npr. drug video generator namesto
   Higgsfield, drug format prompta, podporo za druge jezike v zgodbi) — prosim
   **prosi svoj ChatGPT naj to spremeni neposredno v kodi**, ne čakaj name.

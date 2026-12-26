@@ -23,9 +23,25 @@ class TestBuildPersonaPrompt(unittest.TestCase):
         result = persona_prompt.build_persona_prompt("showrunner", self.tmp)
         self.assertIn("Kishouketsu structure rules.", result)
 
-    def test_no_lessons_path_returns_base_doc_unchanged(self):
+    def test_no_lessons_path_returns_base_doc_unchanged_when_no_world_physics_doc(self):
         result = persona_prompt.build_persona_prompt("showrunner", self.tmp)
         self.assertEqual(result, "# Showrunner\n\nKishouketsu structure rules.\n")
+
+    def test_world_physics_doc_is_prepended_for_every_persona(self):
+        # 2026-12-26 (Blaz, real repro): a generated environment prompt added
+        # floating keyboard panels to buildings -- actually grounded in the
+        # premise, but with no written rule, nothing would have caught it if
+        # it hadn't been. Every persona must see the world's own limits, not
+        # just its own craft doc.
+        with open(os.path.join(self.tmp, "00_world_physics.md"), "w", encoding="utf-8") as f:
+            f.write("# World physics\n\nFood can never be programmed.\n")
+        result = persona_prompt.build_persona_prompt("showrunner", self.tmp)
+        self.assertIn("Food can never be programmed.", result)
+        self.assertIn("Kishouketsu structure rules.", result)
+
+    def test_missing_world_physics_doc_does_not_crash(self):
+        result = persona_prompt.build_persona_prompt("showrunner", self.tmp)
+        self.assertIn("Kishouketsu structure rules.", result)
 
     def test_appends_lessons_for_matching_category(self):
         lessons_path = os.path.join(self.tmp, "lessons_learned.jsonl")
