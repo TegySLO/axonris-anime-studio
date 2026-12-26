@@ -422,3 +422,49 @@ class TestFrozenPhotoTestCatchesLightStateChangeVerbs(unittest.TestCase):
         )
         errors = shot_spec.validate_shot_spec(shot)
         self.assertTrue(any("PARALLAX_FREE" in e for e in errors))
+
+
+class TestFrozenPhotoTestStemsGerundsAndFixesStandsFalsePositive(unittest.TestCase):
+    """2026-12-26 (Muse review, confirmed by running the real regex): the
+    verb list only matched specific inflections (3rd-person singular
+    present), not the gerunds this pipeline's own house style actually
+    writes ('forging', 'pulling the lever', 'breaking open'). Also 'stands?'
+    banned a genuinely frozen pose ('stands motionless') while letting
+    'standing, holding FORGE' (not a state change either, but inconsistent)
+    through -- dropped in favor of the real change, standing UP."""
+
+    def test_forging_is_rejected_for_parallax_free(self):
+        shot = _valid_shot(
+            render_tier="PARALLAX_FREE",
+            shot_role="INSERT_MACRO",
+            action="Axonris forging the gauntlet from raw iron.",
+        )
+        errors = shot_spec.validate_shot_spec(shot)
+        self.assertTrue(any("PARALLAX_FREE" in e for e in errors))
+
+    def test_pulling_the_lever_is_rejected_for_parallax_free(self):
+        shot = _valid_shot(
+            render_tier="PARALLAX_FREE",
+            shot_role="INSERT_MACRO",
+            action="Axonris pulling the lever down.",
+        )
+        errors = shot_spec.validate_shot_spec(shot)
+        self.assertTrue(any("PARALLAX_FREE" in e for e in errors))
+
+    def test_a_truly_frozen_standing_pose_has_no_frozen_photo_error(self):
+        shot = _valid_shot(
+            render_tier="PARALLAX_FREE",
+            shot_role="PILLOW_ENV",
+            action="Axonris stands motionless, holding FORGE.",
+        )
+        errors = shot_spec.validate_shot_spec(shot)
+        self.assertFalse(any("Frozen-Photo" in e for e in errors))
+
+    def test_standing_up_is_rejected_for_parallax_free(self):
+        shot = _valid_shot(
+            render_tier="PARALLAX_FREE",
+            shot_role="INSERT_MACRO",
+            action="Axonris standing up from the mud.",
+        )
+        errors = shot_spec.validate_shot_spec(shot)
+        self.assertTrue(any("PARALLAX_FREE" in e for e in errors))

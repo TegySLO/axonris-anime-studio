@@ -13,12 +13,15 @@ VALID_RENDER_TIERS = {"HIGGSFIELD_SAKUGA_1080P", "PARALLAX_FREE"}
 # wrong judgment call can't reach the render step for $0 to catch.
 _FROZEN_PHOTO_VERB_RE = re.compile(
     r"\b("
-    r"raises?|lifts?|lowers?|reaches?|extends?|opens?|closes?|snaps?\s+open|"
-    r"blinks?|turns?|walks?|steps?|runs?|stands?|types?|taps?|writes?|"
-    r"grasps?|grips?|smiles?|bursts?|ignites?|flares?|erupts?|"
-    r"dies?\s+out|extinguishes?|materializes?|vanishes?|shatters?|"
-    r"flash(?:es)?|flicker(?:s)?|darkens?|cuts?|powers?\s+down|shorts?\s+out|"
-    r"goes?\s+dark"
+    r"rais\w*|lift\w*|lower\w*|reach\w*|extend\w*|open\w*|clos\w*|snaps?\s+open|"
+    r"blink\w*|turn\w*|walk\w*|step\w*|run\w*|stand(?:s|ing)\s+up|type\w*|tap\w*|writ\w*|"
+    r"grasp\w*|grip\w*|smil\w*|burst\w*|ignit\w*|flar\w*|erupt\w*|"
+    r"di(?:es|ed|ing)\s+out|extinguish\w*|material\w*|vanish\w*|shatter\w*|"
+    r"flash\w*|flicker\w*|darken\w*|cut\w*|power\w*\s+down|short\w*\s+out|"
+    r"go(?:es|ing)\s+dark|"
+    r"pull\w*|push\w*|grab\w*|fall\w*|explod\w*|break\w*|crack\w*|puls\w*|"
+    r"speak\w*|breath\w*|shak\w*|narrow\w*|widen\w*|scurr\w*|glow\w*|"
+    r"forg(?:ing|ed|es)\b"  # not bare "forg\w*": would match the prop noun FORGE
     r")\b",
     re.IGNORECASE,
 )
