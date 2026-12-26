@@ -40,6 +40,31 @@ start/end paru pokaže JASNO razliko stanja (npr. start = zamah nazaj v
 pripravi, end = trenutek stika) -- ne dveh skoraj enakih poz, iz katerih AI
 model ne more sklepati gibanja.
 
+## Tempo -- koliko kadrov dejansko rabi en prizor (2026-12-26, real najdba)
+
+Real pipeline test (2026-12-26) je Ten (preobrat/vrhunec, jedro kishōtenketsu
+strukture -- glej `01_showrunner_dramaturgy.md`) sceno razbil na SAMO 1 kader.
+To je manj kot katerakoli real izmerjena anime stopnja spodaj -- rezultat
+deluje kot en AI video-clip, ne kot anime rez.
+
+**Real izmerjeno s PySceneDetect na uradnih klipih** (glej
+`04_sakuga_cinematography.md` za polno metodologijo in vire):
+- Mirna/dialoška scena (Frieren "Only 10 Years"): osnovni ritem ~3.3s/kader.
+- Akcijska scena (JJK "Gojo vs Sukuna"): osnovni ritem ~2.5s/kader.
+
+Enako potrjuje Higgsfieldova lastna uradna tempo-tabela (direktorski format,
+`get_preset_instructions("/anime-studio/references/direction")`): mirne/
+dialoške scene rez vsakih 2.5-3.5s, akcijske/vrhunec scene rez vsakih 1.5-2s.
+
+**Pravilo za to persono:** vsak kader naj bo ciljano 2.5-4s (mirna/dialoška
+scena) ali 2-3s (akcijska/vrhunec scena) -- NE privzeto 4-5s za vse. Vsak
+Ten-prizor (preobrat/vrhunec) MORA dobiti VSAJ 2 kadra, ne glede na to, kako
+kratek je sam dogodek -- en sam kader tu ne zadostuje (enforced determinist
+čno v `shot_spec.check_minimum_cuts_for_climax`, poroča kot pacing warning).
+Znotraj obstoječe omejitve `MAX_SHOTS_PER_SCENE = 3` (do 15s skupaj na
+sceno) je to vedno dosegljivo -- gre za IZBIRO kratkih kadrov, ne za novo
+omejitev kode.
+
 ## Kaj ta persona NE sme
 
 - Ne sme spreminjati kompozicije lika/prizora, ki jo je določil Settei

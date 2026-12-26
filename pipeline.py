@@ -53,6 +53,7 @@ def check_avant_split(premise_text: str, shots: list[dict]) -> list[str]:
 
 def preflight_check_shot_list(
     visual_anchor: str, shots: list[dict], premise: str = "", world_rules_path: str = "",
+    scenes: list[dict] | None = None,
 ) -> dict:
     anchor_errors = settei.validate_visual_anchor_string(visual_anchor)
 
@@ -86,5 +87,8 @@ def preflight_check_shot_list(
         "anchor_errors": anchor_errors,
         "shot_errors": shot_errors,
         "avant_errors": avant_errors,
-        "pacing_warnings": shot_spec.check_pacing_rhythm(shots),
+        "pacing_warnings": (
+            shot_spec.check_pacing_rhythm(shots)
+            + shot_spec.check_minimum_cuts_for_climax(scenes or [], shots)
+        ),
     }

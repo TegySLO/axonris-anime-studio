@@ -256,8 +256,71 @@ def detect_yoin_hold(shots: list[dict]) -> list[str]:
     return findings
 
 
+_MIN_SHOTS_FOR_TEN = 2
+
+
+def check_minimum_cuts_for_climax(scenes: list[dict], shots: list[dict]) -> list[str]:
+    """2026-12-26: check_pacing_rhythm only ever catches too MANY long
+    shots in a row (monotony); nothing caught too FEW shots for a scene's
+    own dramatic weight. function=="Ten" (the twist/climax, the core beat
+    of kishotenketsu per 01_showrunner_dramaturgy.md) is the deterministic
+    hook, already present on every scene -- no new field invented. A Ten
+    scene that produced zero shots is a different, already-caught failure
+    (LLMOutputError/scene_errors), not this check's concern."""
+    shot_counts: dict[str, int] = {}
+    for shot in shots:
+        scene_id = shot.get("scene_id")
+        if scene_id:
+            shot_counts[scene_id] = shot_counts.get(scene_id, 0) + 1
+
+    warnings = []
+    for scene in scenes:
+        if scene.get("function") != "Ten":
+            continue
+        scene_id = scene.get("scene_id")
+        count = shot_counts.get(scene_id, 0)
+        if 0 < count < _MIN_SHOTS_FOR_TEN:
+            warnings.append(
+                f"{scene_id}: Ten (climax/twist) scene has only {count} shot(s); "
+                f"at least {_MIN_SHOTS_FOR_TEN} is the project's own sourced minimum "
+                "for a dramatic peak to read as anime cutting, not a single AI clip"
+            )
+    return warnings
+
+
 def validate_7slot_prompt(prompt: str) -> list[str]:
     return [f"missing required slot: {slot}" for slot in REQUIRED_7SLOTS if slot not in prompt]
+
+
+def validate_director_prompt(prompt: str, expected_characters: list[str] | None = None) -> list[str]:
+    """Deterministic guardrail for Higgsfield's own official Kling 4.5
+    director format (dialogue scenes, hybrid architecture 2026-12-26) --
+    the generic mechanism counterpart of validate_7slot_prompt for the
+    OTHER prompt format this pipeline now also writes. Word/char caps are
+    the platform's own hard limits (get_preset_instructions("/anime-studio/
+    references/direction") section 6/10), not a story-canon choice.
+
+    expected_characters: names (as written in the premise/scene, e.g. the
+    story's own cast list) that must each appear in the prompt -- catches
+    an LLM silently dropping a named character from the scene (found
+    2026-12-26: a generated scene dropped "the old woman" entirely while
+    still reading as plausible prose)."""
+    errors = []
+    if "SOUND." not in prompt and "SOUND " not in prompt:
+        errors.append("missing SOUND block")
+    if "TALK." not in prompt and "TALK " not in prompt:
+        errors.append("missing TALK block (write 'TALK. Nobody speaks.' if no one speaks)")
+
+    words = prompt.split()
+    if len(words) > 800:
+        errors.append(f"prompt has {len(words)} words; director format caps at 800 words")
+    if len(prompt) > 5050:
+        errors.append(f"prompt has {len(prompt)} characters; director format caps at 5050")
+
+    for name in expected_characters or []:
+        if name not in prompt:
+            errors.append(f"expected character {name!r} does not appear in the prompt")
+    return errors
 
 
 def check_prompt_against_world_rules(prompt_text: str, rules_path: str) -> list[str]:

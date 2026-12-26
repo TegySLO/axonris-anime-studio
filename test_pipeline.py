@@ -172,3 +172,23 @@ class TestCheckAvantSplit(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestMinimumCutsForClimaxWiredIntoPreflight(unittest.TestCase):
+    """2026-12-26: a Ten (climax) scene under-cut to 1 shot is now
+    reported alongside the existing (over-cutting) pacing_warnings --
+    see shot_spec.check_minimum_cuts_for_climax. Advisory, like
+    check_pacing_rhythm: never flips `ok` to False."""
+
+    def test_a_ten_scene_with_one_shot_is_reported_as_a_pacing_warning(self):
+        shot = dict(_VALID_SHOT, shot_id="sc02_sh01", scene_id="sc02")
+        scenes = [{"scene_id": "sc02", "function": "Ten"}]
+        report = pipeline.preflight_check_shot_list(_VALID_ANCHOR, [shot], scenes=scenes)
+        self.assertTrue(report["ok"])
+        self.assertEqual(len(report["pacing_warnings"]), 1)
+        self.assertIn("sc02", report["pacing_warnings"][0])
+
+    def test_no_scenes_argument_does_not_crash_and_adds_no_warning(self):
+        shot = dict(_VALID_SHOT, shot_id="sc02_sh01", scene_id="sc02")
+        report = pipeline.preflight_check_shot_list(_VALID_ANCHOR, [shot])
+        self.assertEqual(report["pacing_warnings"], [])

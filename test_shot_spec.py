@@ -560,3 +560,102 @@ class TestCheckPromptAgainstWorldRules(unittest.TestCase):
             self.assertEqual(errors, [])
         finally:
             os.remove(path)
+
+
+class TestValidateDirectorPrompt(unittest.TestCase):
+    """2026-12-26 (hybrid architecture decision): dialogue scenes need
+    Higgsfield's own official Kling 4.5 director format (SOUND/TALK blocks,
+    lip-sync, sound:"off" for dubbing) -- a format validate_7slot_prompt
+    knows nothing about. This is the deterministic guardrail for THAT
+    format, mirroring what validate_7slot_prompt already does for the
+    custom one, so the hybrid doesn't lose local checks it already has.
+    Real bug this catches (found 2026-12-26 comparing both formats on the
+    same scene): the LLM silently dropped a named character (the old
+    woman) from a scene premise.txt requires -- expected_characters makes
+    that a reportable error instead of a silent story-fidelity loss."""
+
+    GOOD = (
+        "SOUND. No music. Crackling embers, wind over mud.\n\n"
+        "2-second hand-drawn anime film: a character kneels by an old woman's "
+        "dying fire and speaks one command.\n\n"
+        "CHARACTERS. AXONRIS: thin twelve-year-old, calm voice. "
+        "OLD WOMAN: weathered, hunched, silent. No blood.\n\n"
+        "EDITING. 1 shot, ONE SHOT no cuts. Night throughout.\n\n"
+        "LOOK. Hand-drawn 2D anime.\n\n"
+        "SHOTS.\n1 (0-2s) CLOSE on the dying ember.\n\n"
+        "TALK. AXONRIS: \u300cStay lit, stay fed.\u300d"
+    )
+
+    def test_well_formed_director_prompt_has_no_errors(self):
+        self.assertEqual(shot_spec.validate_director_prompt(self.GOOD), [])
+
+    def test_missing_sound_block_is_reported(self):
+        prompt = self.GOOD.replace("SOUND. No music. Crackling embers, wind over mud.\n\n", "")
+        errors = shot_spec.validate_director_prompt(prompt)
+        self.assertTrue(any("SOUND" in e for e in errors))
+
+    def test_missing_talk_block_is_reported(self):
+        prompt = self.GOOD.replace(
+            "TALK. AXONRIS: \u300cStay lit, stay fed.\u300d", "")
+        errors = shot_spec.validate_director_prompt(prompt)
+        self.assertTrue(any("TALK" in e for e in errors))
+
+    def test_talk_block_saying_nobody_speaks_is_accepted(self):
+        prompt = self.GOOD.replace(
+            "TALK. AXONRIS: \u300cStay lit, stay fed.\u300d",
+            "TALK. Nobody speaks.")
+        self.assertEqual(shot_spec.validate_director_prompt(prompt), [])
+
+    def test_over_800_words_is_reported(self):
+        prompt = self.GOOD + " extra" * 800
+        errors = shot_spec.validate_director_prompt(prompt)
+        self.assertTrue(any("800 words" in e for e in errors))
+
+    def test_missing_expected_character_is_reported(self):
+        errors = shot_spec.validate_director_prompt(
+            self.GOOD, expected_characters=["AXONRIS", "OLD WOMAN"])
+        self.assertEqual(errors, [])
+        dropped = self.GOOD.replace(
+            "OLD WOMAN: weathered, hunched, silent. No blood.", "")
+        errors = shot_spec.validate_director_prompt(
+            dropped, expected_characters=["AXONRIS", "OLD WOMAN"])
+        self.assertTrue(any("OLD WOMAN" in e for e in errors))
+
+
+class TestCheckMinimumCutsForClimax(unittest.TestCase):
+    """2026-12-26: a real pipeline run gave the Ten (climax/twist, the core
+    beat of kishotenketsu per 01_showrunner_dramaturgy.md) scene of the
+    user's own story exactly 1 shot -- thinner than either the project's
+    own sourced anime-pacing measurements (PySceneDetect on Frieren/JJK/
+    Solo Leveling) or Higgsfield's own tempo table, both already in
+    04_sakuga_cinematography.md. check_pacing_rhythm only ever catches too
+    MANY long shots in a row (monotony); nothing caught too FEW shots for
+    a scene's own dramatic weight. function=="Ten" is the deterministic,
+    already-present hook -- no new field invented."""
+
+    def test_a_ten_scene_with_only_one_shot_is_flagged(self):
+        scenes = [{"scene_id": "sc02", "function": "Ten"}]
+        shots = [_valid_shot(shot_id="sc02_sh01", scene_id="sc02")]
+        warnings = shot_spec.check_minimum_cuts_for_climax(scenes, shots)
+        self.assertEqual(len(warnings), 1)
+        self.assertIn("sc02", warnings[0])
+
+    def test_a_ten_scene_with_two_shots_is_not_flagged(self):
+        scenes = [{"scene_id": "sc02", "function": "Ten"}]
+        shots = [
+            _valid_shot(shot_id="sc02_sh01", scene_id="sc02"),
+            _valid_shot(shot_id="sc02_sh02", scene_id="sc02"),
+        ]
+        self.assertEqual(shot_spec.check_minimum_cuts_for_climax(scenes, shots), [])
+
+    def test_a_ki_scene_with_only_one_shot_is_not_flagged(self):
+        scenes = [{"scene_id": "sc01", "function": "Ki"}]
+        shots = [_valid_shot(shot_id="sc01_sh01", scene_id="sc01")]
+        self.assertEqual(shot_spec.check_minimum_cuts_for_climax(scenes, shots), [])
+
+    def test_a_ten_scene_with_no_shots_at_all_is_not_flagged_here(self):
+        # A scene that produced zero shots is a different, already-caught
+        # failure (LLMOutputError / scene_errors) -- this check is only
+        # about an under-cut scene that DID produce shots.
+        scenes = [{"scene_id": "sc02", "function": "Ten"}]
+        self.assertEqual(shot_spec.check_minimum_cuts_for_climax(scenes, []), [])
