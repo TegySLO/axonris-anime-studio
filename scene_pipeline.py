@@ -515,7 +515,13 @@ def _assemble_prompt(shot: dict, slots: dict, visual_anchor: str) -> str:
         if key == "subject":
             axis = shot["screen_axis"]
             text = f"Subject on screen {axis['subject_side']}, facing {axis['facing_direction']}. {text}"
-            if shot["anchor_subject_visible"]:
+            # G-1247 doc 01: an avant (pre-reveal) shot must never contain the
+            # Visual Anchor -- it describes the character AFTER the story's
+            # transition. This overrides anchor_subject_visible, an LLM-set
+            # flag that defaults to True and can't be trusted alone (Muse
+            # review, 2026-12-26: one omitted "false" leaked the anchor,
+            # hex codes included, into a pre-reveal prompt).
+            if shot["anchor_subject_visible"] and not shot.get("is_avant"):
                 # G-1254 director review: a bare space here read as run-on
                 # prose whenever the model's action text had no trailing
                 # punctuation (e.g. "...on hand and keyboard Axonris: thin

@@ -481,3 +481,34 @@ class TestPaletteRuleAvantExclusion(unittest.TestCase):
         rule = sp._palette_rule("KAI: coat #15100c, gauntlet #ff8a3d.", exclude={"#ff8a3d"})
         self.assertIn("#15100c", rule)
         self.assertNotIn("#ff8a3d", rule)
+
+
+class TestAssemblePromptNeverPastesAnchorIntoAvantShots(unittest.TestCase):
+    """2026-12-26 (Muse review, confirmed against real code + doc 01:70-82):
+    doc 01 explicitly says an avant (pre-reveal) shot 'NE sme vsebovati
+    visual_anchor.txt' -- the Visual Anchor describes the character AFTER
+    the story's transition, so it must never appear in a before shot. The
+    code only gated this on anchor_subject_visible (an LLM-set, model-may-
+    forget boolean that defaults to True), with no is_avant check at all --
+    one omitted 'false' from the LLM put the post-reveal character (and
+    his reserved power color) into a pre-reveal prompt. is_avant must be a
+    deterministic, Python-enforced override, not just another LLM opinion."""
+
+    def _shot(self, is_avant, anchor_subject_visible):
+        return {
+            "screen_axis": {"subject_side": "left", "facing_direction": "right"},
+            "anchor_subject_visible": anchor_subject_visible,
+            "is_avant": is_avant,
+            "environment_lock": "",
+        }
+
+    def test_avant_shot_never_gets_the_anchor_even_if_marked_visible(self):
+        shot = self._shot(is_avant=True, anchor_subject_visible=True)
+        prompt = sp._assemble_prompt(shot, {"subject": "developer hunched over keyboard"}, "KAI: orange gauntlet #ff8a3d.")
+        self.assertNotIn("#ff8a3d", prompt)
+        self.assertNotIn("KAI:", prompt)
+
+    def test_non_avant_shot_still_gets_the_anchor_when_visible(self):
+        shot = self._shot(is_avant=False, anchor_subject_visible=True)
+        prompt = sp._assemble_prompt(shot, {"subject": "kneeling in mud"}, "KAI: orange gauntlet #ff8a3d.")
+        self.assertIn("#ff8a3d", prompt)
