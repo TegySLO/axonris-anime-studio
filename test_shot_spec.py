@@ -480,3 +480,83 @@ class TestFrozenPhotoVerbPublicHelper(unittest.TestCase):
 
     def test_returns_none_for_motionless_text(self):
         self.assertIsNone(shot_spec.find_frozen_photo_violation("A calm, motionless detail."))
+
+
+class TestCheckPromptAgainstWorldRules(unittest.TestCase):
+    """G-1257/Muse follow-up: 00_world_physics.md was only ever injected as
+    prose into the LLM prompt, with nothing checking the LLM's own output
+    against it before credits were spent on a real image/video generation.
+    This is the same deterministic-guard pattern as check_era_environment_coherence
+    -- but the *rules themselves* are project-local data (a story's own canon
+    facts), loaded from a JSON file, never hardcoded into this shared module."""
+
+    def _rules_path(self, tmp_path, rules):
+        import json
+        with open(tmp_path, "w", encoding="utf-8") as fh:
+            json.dump({"rules": rules}, fh)
+        return tmp_path
+
+    def test_missing_rules_file_is_a_silent_noop_not_a_crash(self):
+        errors = shot_spec.check_prompt_against_world_rules(
+            "a street at night", "C:/this/path/does/not/exist.json")
+        self.assertEqual(errors, [])
+
+    def test_forbidden_pattern_present_is_flagged(self):
+        import tempfile, os
+        path = os.path.join(tempfile.gettempdir(), "test_world_rules_forbidden.json")
+        self._rules_path(path, [{
+            "id": "no_second_console",
+            "trigger": r"\bhut\b",
+            "forbidden": [r"\bconsole\b", r"\bpanel\b"],
+        }])
+        try:
+            errors = shot_spec.check_prompt_against_world_rules(
+                "a hut with a glowing panel above its door", path)
+            self.assertTrue(any("no_second_console" in e for e in errors))
+        finally:
+            os.remove(path)
+
+    def test_required_pattern_missing_is_flagged(self):
+        import tempfile, os
+        path = os.path.join(tempfile.gettempdir(), "test_world_rules_required.json")
+        self._rules_path(path, [{
+            "id": "flame_must_be_visible",
+            "trigger": r"\bpot\b",
+            "required": [r"\bflame\b", r"\bfire\b"],
+        }])
+        try:
+            errors = shot_spec.check_prompt_against_world_rules(
+                "a small cooking pot resting on cold ashes", path)
+            self.assertTrue(any("flame_must_be_visible" in e for e in errors))
+        finally:
+            os.remove(path)
+
+    def test_required_pattern_satisfied_is_not_flagged(self):
+        import tempfile, os
+        path = os.path.join(tempfile.gettempdir(), "test_world_rules_required_ok.json")
+        self._rules_path(path, [{
+            "id": "flame_must_be_visible",
+            "trigger": r"\bpot\b",
+            "required": [r"\bflame\b", r"\bfire\b"],
+        }])
+        try:
+            errors = shot_spec.check_prompt_against_world_rules(
+                "a small cooking pot over a weak flickering flame", path)
+            self.assertEqual(errors, [])
+        finally:
+            os.remove(path)
+
+    def test_rule_whose_trigger_does_not_match_is_not_evaluated(self):
+        import tempfile, os
+        path = os.path.join(tempfile.gettempdir(), "test_world_rules_untriggered.json")
+        self._rules_path(path, [{
+            "id": "flame_must_be_visible",
+            "trigger": r"\bpot\b",
+            "required": [r"\bflame\b"],
+        }])
+        try:
+            errors = shot_spec.check_prompt_against_world_rules(
+                "a quiet street with no cooking anywhere", path)
+            self.assertEqual(errors, [])
+        finally:
+            os.remove(path)

@@ -51,7 +51,9 @@ def check_avant_split(premise_text: str, shots: list[dict]) -> list[str]:
     return errors
 
 
-def preflight_check_shot_list(visual_anchor: str, shots: list[dict], premise: str = "") -> dict:
+def preflight_check_shot_list(
+    visual_anchor: str, shots: list[dict], premise: str = "", world_rules_path: str = "",
+) -> dict:
     anchor_errors = settei.validate_visual_anchor_string(visual_anchor)
 
     shot_errors: dict[str, list[str]] = {}
@@ -71,6 +73,8 @@ def preflight_check_shot_list(visual_anchor: str, shots: list[dict], premise: st
         if i > 0:
             errors.extend(shot_spec.check_axis_continuity(shots[i - 1], shot))
         errors.extend(shot_spec.check_era_environment_coherence(shot))
+        if world_rules_path and prompt:
+            errors.extend(shot_spec.check_prompt_against_world_rules(prompt, world_rules_path))
 
         if errors:
             shot_errors[shot_id] = errors

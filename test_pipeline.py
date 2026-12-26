@@ -90,6 +90,32 @@ class TestPreflightCheckShotList(unittest.TestCase):
         self.assertFalse(report["ok"])
         self.assertTrue(any("modern-Earth" in e for e in report["shot_errors"]["S01"]))
 
+    def test_world_rules_path_violation_is_reported_under_its_shot_id(self):
+        # G-1257 follow-up: tonight's real hand-written-prompt mistakes
+        # (fire removed entirely, an invented second console on a hut)
+        # would have been caught for $0 if this check had existed.
+        import json
+        import os
+        import tempfile
+        rules_path = os.path.join(tempfile.gettempdir(), "test_world_rules_pipeline.json")
+        with open(rules_path, "w", encoding="utf-8") as fh:
+            json.dump({"rules": [{
+                "id": "flame_must_be_visible", "trigger": r"\bpot\b",
+                "required": [r"\bflame\b", r"\bfire\b"],
+            }]}, fh)
+        try:
+            bad = dict(_VALID_SHOT, prompt="A small cooking pot resting on cold ashes.")
+            report = pipeline.preflight_check_shot_list(
+                _VALID_ANCHOR, [bad], world_rules_path=rules_path)
+            self.assertFalse(report["ok"])
+            self.assertTrue(any("flame_must_be_visible" in e for e in report["shot_errors"]["S01"]))
+        finally:
+            os.remove(rules_path)
+
+    def test_world_rules_path_omitted_skips_the_check_without_crashing(self):
+        report = pipeline.preflight_check_shot_list(_VALID_ANCHOR, [_VALID_SHOT])
+        self.assertTrue(report["ok"])
+
 
 _DEATH_PREMISE = (
     "He dies at his desk at 03:14, slumped over his keyboard. He wakes up face-down in "

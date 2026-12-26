@@ -2,6 +2,7 @@
 # (tools/anime_studio/studio_knowledge/, grounded in G-1247). Plain dicts,
 # no pydantic -- matches this codebase's existing convention (see
 # axonris-sub-engine/project_verifier.py and friends).
+import json
 import re
 
 VALID_RENDER_TIERS = {"HIGGSFIELD_SAKUGA_1080P", "PARALLAX_FREE"}
@@ -257,6 +258,36 @@ def detect_yoin_hold(shots: list[dict]) -> list[str]:
 
 def validate_7slot_prompt(prompt: str) -> list[str]:
     return [f"missing required slot: {slot}" for slot in REQUIRED_7SLOTS if slot not in prompt]
+
+
+def check_prompt_against_world_rules(prompt_text: str, rules_path: str) -> list[str]:
+    """G-1257/Muse follow-up: a story's own canon facts (studio_knowledge/00_world_physics.md
+    and friends) were only ever injected as prose into the LLM prompt, with nothing checking
+    the LLM's (or a human's) own output against them before credits were spent on a real
+    image/video generation. The rules themselves are project-local data in a JSON file next
+    to the prose doc -- a story's own canon never belongs hardcoded in this shared module,
+    which is synced as generic code to every project using this pipeline.
+
+    Rule shape: {"id": str, "trigger": regex, "forbidden": [regex, ...], "required": [regex, ...]}.
+    A rule only fires once its trigger regex matches prompt_text. forbidden: any match is a
+    violation. required: none matching is a violation (at least one must be present)."""
+    try:
+        with open(rules_path, encoding="utf-8") as fh:
+            rules = json.load(fh).get("rules", [])
+    except OSError:
+        return []
+
+    errors = []
+    for rule in rules:
+        if not re.search(rule["trigger"], prompt_text, re.IGNORECASE):
+            continue
+        for pattern in rule.get("forbidden", []):
+            if re.search(pattern, prompt_text, re.IGNORECASE):
+                errors.append(f"[{rule['id']}] forbidden pattern {pattern!r} found in prompt")
+        required = rule.get("required", [])
+        if required and not any(re.search(p, prompt_text, re.IGNORECASE) for p in required):
+            errors.append(f"[{rule['id']}] none of the required patterns {required!r} found in prompt")
+    return errors
 
 
 def check_axis_continuity(prev_shot: dict, next_shot: dict) -> list[str]:
