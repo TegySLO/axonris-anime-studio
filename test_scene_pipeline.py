@@ -553,3 +553,42 @@ class TestCheckCameraFreeTierCostAwareness(unittest.TestCase):
         shot = self._shot("INSERT_MACRO", 1.5, "HIGGSFIELD_SAKUGA_1080P", action="Axonris raises his hand.")
         _errors, notes = sp._check_camera(shot, None)
         self.assertFalse(any("could use the free" in n for n in notes))
+
+
+class TestAssemblePromptAntiAuraLock(unittest.TestCase):
+    """2026-12-26 (Muse review: "the clearest doc<->code break"): doc 05:27-34
+    documents a mandatory anti-aura sentence in [LIGHTING & PALETTE] for
+    projects using a glow-style Higgsfield model (a magic-looking power must
+    not read as a body aura on a non-wizard character) -- but nothing in
+    the code ever wrote it; it was left entirely to the LLM, which silently
+    drops instructions like this under word-count pressure. anti_aura_lock
+    is opt-in (default False) since not every story uses a glow style or
+    even has this concern -- a story with it off is unaffected."""
+
+    ANCHOR_WITH_GLOW = "KAI: orange floating keyboard glow #ff8a3d, otherwise plain clothes."
+
+    def _shot(self, is_avant=False, anchor_subject_visible=True):
+        return {
+            "screen_axis": {"subject_side": "left", "facing_direction": "right"},
+            "anchor_subject_visible": anchor_subject_visible,
+            "is_avant": is_avant,
+            "environment_lock": "",
+        }
+
+    def test_lock_off_by_default_leaves_lighting_untouched(self):
+        shot = self._shot()
+        prompt = sp._assemble_prompt(shot, {"lighting_palette": "warm orange key light"}, self.ANCHOR_WITH_GLOW)
+        self.assertNotIn("strictly confined", prompt)
+
+    def test_lock_on_appends_the_anti_aura_sentence(self):
+        shot = self._shot()
+        prompt = sp._assemble_prompt(shot, {"lighting_palette": "warm orange key light"}, self.ANCHOR_WITH_GLOW,
+                                     anti_aura_lock=True)
+        self.assertIn("strictly confined to the named light source", prompt)
+        self.assertIn("no character body aura", prompt)
+
+    def test_lock_on_does_not_fire_for_an_avant_shot_with_no_anchor(self):
+        shot = self._shot(is_avant=True)
+        prompt = sp._assemble_prompt(shot, {"lighting_palette": "dim desk lamp"}, self.ANCHOR_WITH_GLOW,
+                                     anti_aura_lock=True)
+        self.assertNotIn("strictly confined", prompt)

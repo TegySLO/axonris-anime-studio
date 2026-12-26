@@ -117,6 +117,10 @@ def main(argv: list[str] | None = None) -> int:
                         help="comma-separated hex codes (from --anchor) that must not appear in any "
                              "pre-reveal/is_avant shot -- e.g. a power's signature color before it exists "
                              "yet in the story. Leave empty for a story with no such split.")
+    parser.add_argument("--anti-aura-lock", action="store_true",
+                        help="for a project using a glow-style Higgsfield model: stamp a fixed sentence into "
+                             "[LIGHTING & PALETTE] keeping any glow confined to its named light source, so a "
+                             "non-wizard character doesn't read as having a magic body aura. Off by default.")
     args = parser.parse_args(argv)
     if not args.out.lower().endswith(".md"):
         parser.error("--out must end in .md")
@@ -128,7 +132,7 @@ def main(argv: list[str] | None = None) -> int:
     avant_excluded_colors = {c.strip() for c in args.avant_excluded_colors.split(",") if c.strip()}
     episode = scene_pipeline.generate_full_episode(
         premise, anchor, args.scenes, knowledge, os.path.join(knowledge, "lessons_learned.jsonl"), args.tier,
-        avant_excluded_colors=avant_excluded_colors)
+        avant_excluded_colors=avant_excluded_colors, anti_aura_lock=args.anti_aura_lock)
     write_production_bible(episode, args.out, args.title)
     print(f"{args.out}: {'checks passed' if episode['ready_to_generate'] else 'NOT READY, see the top of the file'}")
     return 0 if episode["ready_to_generate"] else 1

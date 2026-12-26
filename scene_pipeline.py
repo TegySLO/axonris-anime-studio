@@ -505,7 +505,18 @@ Set axis_reset_neutral_shot to true only for a deliberate neutral shot on the ax
 
 # -- Video prompt: shot -> seven slots ----------------------------------------
 
-def _assemble_prompt(shot: dict, slots: dict, visual_anchor: str) -> str:
+# doc 05:27-34: for a project using a glow-style Higgsfield model, a model's
+# own prose can quietly drop the one line that stops a non-wizard character
+# from reading as having a magic body aura. anti_aura_lock (opt-in, see
+# _assemble_prompt) stamps it in Python instead of trusting the LLM to keep
+# it under 60-80-word pressure (Muse review, 2026-12-26: confirmed this never
+# appeared in any generated prompt despite being "mandatory" in the doc).
+ANTI_AURA_SENTENCE = ("localized emissive glow strictly confined to the named light source "
+                      "(screen/flame) only; matte non-glowing skin, hair and clothing; no "
+                      "character body aura, no glowing hair.")
+
+
+def _assemble_prompt(shot: dict, slots: dict, visual_anchor: str, anti_aura_lock: bool = False) -> str:
     """Slot text comes from the LLM; axis, anchor and environment_lock are
     inserted here so they cannot be paraphrased. An unfilled slot is left
     out entirely, which is what makes validate_7slot_prompt() report it.
@@ -514,7 +525,12 @@ def _assemble_prompt(shot: dict, slots: dict, visual_anchor: str) -> str:
     it is stamped from shot["environment_lock"] (set deterministically from
     the scene's own location in _to_shot()), since a per-shot LLM call
     drifting [ENVIRONMENT LOCK] away from the scene's real physical place
-    was the live bug this closes."""
+    was the live bug this closes.
+
+    anti_aura_lock: see ANTI_AURA_SENTENCE. Only applies where the anchor
+    character is actually in frame (anchor_subject_visible and not
+    is_avant) -- an avant/no-anchor shot has no "non-wizard character" for
+    the sentence to protect."""
     lines = []
     for key, header in SLOT_KEYS.items():
         if key == "environment_lock" and shot.get("environment_lock"):
@@ -524,6 +540,11 @@ def _assemble_prompt(shot: dict, slots: dict, visual_anchor: str) -> str:
             text = _text(slots.get(key)).removeprefix(header).strip()
         if not _is_filled(text):
             continue
+        if key == "lighting_palette" and anti_aura_lock and shot["anchor_subject_visible"] and not shot.get("is_avant"):
+            text = text.rstrip()
+            if text and text[-1] not in ".!?":
+                text += "."
+            text += f" {ANTI_AURA_SENTENCE}"
         if key == "subject":
             axis = shot["screen_axis"]
             text = f"Subject on screen {axis['subject_side']}, facing {axis['facing_direction']}. {text}"
@@ -547,13 +568,14 @@ def _assemble_prompt(shot: dict, slots: dict, visual_anchor: str) -> str:
 
 
 def _write_prompt(scene: dict, shot: dict, visual_anchor: str, knowledge_dir: str, lessons_path: str,
-                  llm_tier: str, avant_excluded_colors: frozenset[str] | set[str] = frozenset()) -> None:
+                  llm_tier: str, avant_excluded_colors: frozenset[str] | set[str] = frozenset(),
+                  anti_aura_lock: bool = False) -> None:
     """Fill shot['prompt'] and add any remaining prompt problems to the shot.
 
     avant_excluded_colors only applies to a shot with is_avant True (a
     pre-reveal/before-the-story's-power-exists shot) -- it never restricts
     a shot after the reveal, and is empty by default for any story that has
-    no such split."""
+    no such split. anti_aura_lock: see _assemble_prompt/ANTI_AURA_SENTENCE."""
     exclude = avant_excluded_colors if shot.get("is_avant") else frozenset()
     brief = {k: shot[k] for k in ("duration_sec", "continuity_mode", "screen_axis", "camera", "action",
                                   "start_frame", "end_frame", "anchor_subject_visible")}
@@ -585,7 +607,7 @@ All seven together: 60-80 words. Concrete physical description only, no poetic l
     allowed_hex = {h.lower() for h in _HEX_RE.findall(visual_anchor)} - excluded_lower
 
     def check(data):
-        prompt = _assemble_prompt(shot, data, visual_anchor)
+        prompt = _assemble_prompt(shot, data, visual_anchor, anti_aura_lock=anti_aura_lock)
         errors = shot_spec.validate_7slot_prompt(prompt)
         notes = []
         written = " ".join(_text(data.get(k)) for k in SLOT_KEYS)
@@ -607,13 +629,14 @@ All seven together: 60-80 words. Concrete physical description only, no poetic l
 
 def generate_shots_for_scene(scene: dict, visual_anchor: str, prev_shot: dict | None, knowledge_dir: str,
                              lessons_path: str, llm_tier: str = "tier_1",
-                             avant_excluded_colors: frozenset[str] | set[str] = frozenset()) -> list[dict]:
+                             avant_excluded_colors: frozenset[str] | set[str] = frozenset(),
+                             anti_aura_lock: bool = False) -> list[dict]:
     """One written scene -> 1-3 ShotSpec dicts with finished prompts.
 
     Each shot carries 'valid', 'errors' (validator failures left after the
     retry) and 'warnings' (house-style misses for a human to judge). Raises
     LLMOutputError only when the scene could not be broken into shots at all.
-    avant_excluded_colors: see _write_prompt.
+    avant_excluded_colors, anti_aura_lock: see _write_prompt.
     """
     boards = _storyboard(scene, visual_anchor, knowledge_dir, lessons_path, llm_tier)
     shots = []
@@ -628,7 +651,7 @@ def generate_shots_for_scene(scene: dict, visual_anchor: str, prev_shot: dict | 
         else:
             try:
                 _write_prompt(scene, shot, visual_anchor, knowledge_dir, lessons_path, llm_tier,
-                              avant_excluded_colors=avant_excluded_colors)
+                              avant_excluded_colors=avant_excluded_colors, anti_aura_lock=anti_aura_lock)
             except LLMOutputError as e:
                 shot["errors"].append(str(e))
         shot["valid"] = not shot["errors"]
@@ -639,7 +662,8 @@ def generate_shots_for_scene(scene: dict, visual_anchor: str, prev_shot: dict | 
 
 def generate_full_episode(premise: str, visual_anchor: str, num_scenes: int, knowledge_dir: str,
                           lessons_path: str, llm_tier: str = "tier_1",
-                          avant_excluded_colors: frozenset[str] | set[str] = frozenset()) -> dict:
+                          avant_excluded_colors: frozenset[str] | set[str] = frozenset(),
+                          anti_aura_lock: bool = False) -> dict:
     """Write a whole episode and pre-flight it.
 
     A malformed Visual Anchor raises before any LLM call, since it ends up in
@@ -652,6 +676,7 @@ def generate_full_episode(premise: str, visual_anchor: str, num_scenes: int, kno
     used in any shot whose scene has is_avant=True -- a signature color for
     a power/state that doesn't exist yet at that point in the story. Empty
     by default; a story with no avant/reveal split is unaffected.
+    anti_aura_lock: see _assemble_prompt/ANTI_AURA_SENTENCE. Off by default.
     """
     anchor_errors = settei.validate_visual_anchor_string(visual_anchor)
     if anchor_errors:
@@ -665,7 +690,7 @@ def generate_full_episode(premise: str, visual_anchor: str, num_scenes: int, kno
         try:
             new_shots = generate_shots_for_scene(
                 scene, visual_anchor, prev_shot, knowledge_dir, lessons_path, llm_tier,
-                avant_excluded_colors=avant_excluded_colors)
+                avant_excluded_colors=avant_excluded_colors, anti_aura_lock=anti_aura_lock)
         except LLMOutputError as e:
             scene_errors[scene["scene_id"]] = str(e)
             prev_shot = None  # nothing to chain from across the gap
