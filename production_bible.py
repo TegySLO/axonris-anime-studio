@@ -67,7 +67,15 @@ def _shot_section(shot: dict) -> list[str]:
 
 
 def render_production_bible(episode: dict, title: str = "Production bible") -> str:
-    lines = [f"# {title}", "", *_summary(episode), "",
+    lines = [f"# {title}", ""]
+    if not episode.get("world_physics_doc_used"):
+        lines += [
+            "**WORLD PHYSICS GUARD OFF:** no `00_world_physics.md` was found in this project's "
+            "studio_knowledge/ -- every persona is writing without the world's own hard limits "
+            "(what exists yet, what a character's power can/can't do, reserved colors). Add one "
+            "(see README) before trusting generated prompts against canon.", "",
+        ]
+    lines += [*_summary(episode), "",
              "## Premise", "", _quote(episode["premise"]), "",
              "## Visual Anchor", "", _quote(episode["visual_anchor"]), ""]
 

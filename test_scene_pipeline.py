@@ -6,6 +6,7 @@
 import copy
 import json
 import os
+import shutil
 import tempfile
 import types
 import unittest
@@ -631,3 +632,62 @@ class TestVideoPromptBriefIncludesTheColorAndTierDecisions(unittest.TestCase):
         self.assertIn("HIGGSFIELD_SAKUGA_1080P", video_prompt_task)
         self.assertIn("INSERT_MACRO", video_prompt_task)
         self.assertIn("is_avant", video_prompt_task)
+
+
+class TestWorldPhysicsGuardIsReportedNotJustSilentlyOptional(unittest.TestCase):
+    """2026-12-26 (audit MUST-1): 00_world_physics.md is prepended to every
+    persona when present (persona_prompt.py), but nothing told you whether it
+    was actually found -- a project could ship with the guard silently off
+    and no one would know until a shot broke a rule no document stated."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.lessons = os.path.join(self.tmp.name, "lessons.jsonl")
+
+    def use(self, *replies):
+        client = FakeClient(*replies)
+        patcher = mock.patch("llm_client.get_client", return_value=client)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return client
+
+    def _knowledge_copy(self, with_world_physics: bool) -> str:
+        knowledge_copy = os.path.join(self.tmp.name, "studio_knowledge")
+        shutil.copytree(KNOWLEDGE, knowledge_copy)
+        physics_path = os.path.join(knowledge_copy, "00_world_physics.md")
+        if with_world_physics:
+            with open(physics_path, "w", encoding="utf-8") as f:
+                f.write("# World Physics -- test project\n- Nothing exists before the reveal.\n")
+        elif os.path.isfile(physics_path):
+            os.remove(physics_path)
+        return knowledge_copy
+
+    def test_episode_reports_world_physics_doc_used_true_when_present(self):
+        knowledge_copy = self._knowledge_copy(with_world_physics=True)
+        self.use({"scenes": [scene()]}, {"shots": [board()]}, camera(), slots())
+        episode = sp.generate_full_episode("A smith wakes.", ANCHOR, 1, knowledge_copy, self.lessons)
+        self.assertTrue(episode["world_physics_doc_used"])
+
+    def test_episode_reports_world_physics_doc_used_false_when_absent(self):
+        knowledge_copy = self._knowledge_copy(with_world_physics=False)
+        self.use({"scenes": [scene()]}, {"shots": [board()]}, camera(), slots())
+        episode = sp.generate_full_episode("A smith wakes.", ANCHOR, 1, knowledge_copy, self.lessons)
+        self.assertFalse(episode["world_physics_doc_used"])
+
+
+class TestProductionBibleWarnsWhenWorldPhysicsGuardIsOff(unittest.TestCase):
+    def _episode(self, world_physics_doc_used):
+        return {
+            "premise": "p", "visual_anchor": ANCHOR, "scenes": [], "shots": [], "scene_errors": {},
+            "preflight": {"ok": True, "anchor_errors": []}, "ready_to_generate": True,
+            "providers_used": ["openai"], "world_physics_doc_used": world_physics_doc_used,
+        }
+
+    def test_warns_when_guard_is_off(self):
+        text = production_bible.render_production_bible(self._episode(False))
+        self.assertIn("WORLD PHYSICS GUARD OFF", text)
+
+    def test_no_warning_when_guard_is_on(self):
+        text = production_bible.render_production_bible(self._episode(True))
+        self.assertNotIn("WORLD PHYSICS GUARD OFF", text)

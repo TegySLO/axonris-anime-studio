@@ -709,4 +709,5 @@ def generate_full_episode(premise: str, visual_anchor: str, num_scenes: int, kno
         "preflight": preflight,
         "ready_to_generate": bool(shots) and preflight["ok"] and not scene_errors and all(s["valid"] for s in shots),
         "providers_used": ["openai"],
+        "world_physics_doc_used": os.path.isfile(os.path.join(knowledge_dir, persona_prompt.WORLD_PHYSICS_DOC)),
     }
