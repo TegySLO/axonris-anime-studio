@@ -79,3 +79,48 @@ class TestMuxDialogueAudio(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestMuxAppliesLoudnormAndDurationCheck(unittest.TestCase):
+    """2026-12-27 (Muse pixel review of sc00_FINAL.mp4, real ffprobe measurement):
+    the shipped mux was -17.4 LUFS integrated against doc 06's own -14 LUFS target,
+    and the audio track (14.5s) ended 1.69s before the video (16.17s) with no check
+    catching it -- "silence for the last ~2s" was invisible until someone measured
+    the real file. Both are real, cheap, deterministic things this module can catch
+    itself instead of relying on a human noticing after the fact."""
+
+    @patch("audio_video_mux.subprocess.run")
+    def test_loudnorm_is_applied_to_the_mixed_audio_at_the_doc_06_target(self, mock_run):
+        mock_run.return_value = MagicMock(returncode=0, stderr="")
+        audio_video_mux.mux_dialogue_audio(
+            "s.mp4", [{"path": "a.wav", "onset_sec": 0.0}], "out.mp4"
+        )
+        cmd = mock_run.call_args[0][0]
+        filter_complex = cmd[cmd.index("-filter_complex") + 1]
+        self.assertIn("loudnorm=I=-14", filter_complex)
+
+    @patch("audio_video_mux.subprocess.run")
+    def test_no_dialogue_clips_still_succeeds_without_a_duration_warning(self, mock_run):
+        mock_run.return_value = MagicMock(returncode=0, stderr="")
+        result = audio_video_mux.mux_dialogue_audio("s.mp4", [], "out.mp4")
+        self.assertTrue(result["ok"])
+        self.assertNotIn("duration_mismatch_sec", result)
+
+    @patch("audio_video_mux.subprocess.run")
+    def test_audio_shorter_than_video_by_more_than_the_tolerance_is_a_reported_warning(self, mock_run):
+        mock_run.return_value = MagicMock(returncode=0, stderr="")
+        result = audio_video_mux.mux_dialogue_audio(
+            "s.mp4", [{"path": "a.wav", "onset_sec": 0.0}], "out.mp4",
+            video_duration_sec=16.17, audio_duration_sec=14.5,
+        )
+        self.assertTrue(result["ok"])
+        self.assertAlmostEqual(result["duration_mismatch_sec"], 1.67, places=1)
+
+    @patch("audio_video_mux.subprocess.run")
+    def test_durations_within_tolerance_report_no_mismatch(self, mock_run):
+        mock_run.return_value = MagicMock(returncode=0, stderr="")
+        result = audio_video_mux.mux_dialogue_audio(
+            "s.mp4", [{"path": "a.wav", "onset_sec": 0.0}], "out.mp4",
+            video_duration_sec=16.0, audio_duration_sec=15.8,
+        )
+        self.assertNotIn("duration_mismatch_sec", result)
