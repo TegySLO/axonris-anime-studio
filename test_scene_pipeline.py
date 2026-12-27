@@ -383,9 +383,9 @@ class TestShotsForScene(PipelineTestCase):
 class TestFullEpisode(PipelineTestCase):
     def test_two_scenes_end_to_end(self):
         client = self.use(
-            {"scenes": [scene(dialogue=[{"speaker": "Kai", "line": "Again."}]),
-                        scene("Ten", open_questions=["Who lit the forge?"])]},
-            {"shots": [board(), board(action="strikes")]},
+            {"scenes": [scene("Ten", dialogue=[{"speaker": "Kai", "line": "Again."}]),
+                        scene(open_questions=["Who lit the forge?"])]},
+            {"shots": [board(), board(action="strikes", dialogue=[{"speaker": "Kai", "line": "Again."}])]},
             camera(), slots(), camera(continuity_mode="MATCH_ON_ACTION", shot_size="close-up"), slots(),
             {"shots": [board(action="motionless, waiting by the cold anvil")]},
             camera(render_tier="PARALLAX_FREE"), slots())
@@ -416,7 +416,8 @@ class TestFullEpisode(PipelineTestCase):
             {"scenes": [scene(is_avant=True, location="a dim apartment bedroom at night"),
                         scene("Ten", location="narrow muddy medieval slum alley")]},
             {"shots": [board()]}, camera(), slots(),
-            {"shots": [board(action="motionless, waiting in the mud")]}, camera(), slots())
+            {"shots": [board(action="motionless, waiting in the mud"),
+                       board(action="kneels by the cold ashes")]}, camera(), slots(), camera(), slots())
         episode = sp.generate_full_episode(_DEATH_PREMISE, ANCHOR, 2, KNOWLEDGE, self.lessons)
         self.assertEqual(episode["preflight"]["avant_errors"], [])
         self.assertTrue(episode["ready_to_generate"])
@@ -427,7 +428,7 @@ class TestFullEpisode(PipelineTestCase):
 
     def test_failed_scene_is_reported_and_the_rest_is_written(self):
         self.use({"scenes": [scene(), scene("Ten")]}, "garbage", "garbage",
-                 {"shots": [board()]}, camera(), slots())
+                 {"shots": [board(), board(action="strikes")]}, camera(), slots(), camera(), slots())
         episode = self.episode(2)
         self.assertEqual(list(episode["scene_errors"]), ["sc01"])
         self.assertTrue(episode["preflight"]["ok"])  # preflight cannot see a missing scene...
@@ -632,6 +633,142 @@ class TestVideoPromptBriefIncludesTheColorAndTierDecisions(unittest.TestCase):
         self.assertIn("HIGGSFIELD_SAKUGA_1080P", video_prompt_task)
         self.assertIn("INSERT_MACRO", video_prompt_task)
         self.assertIn("is_avant", video_prompt_task)
+
+
+class TestShotLevelDialogue(unittest.TestCase):
+    """scene["dialogue"] never reached a shot -- so nothing in the pipeline
+    knew WHICH shot a line belongs to, blocking both TALK (video-prompt
+    dialogue) and a silent-mouth/post-dub mode (knowing which kader to dub,
+    and that every written line is actually shown somewhere, with nothing
+    invented). Ekonte (the shot-breakdown persona, already sees the whole
+    scene including its dialogue) now assigns each line to exactly one
+    shot; this is a hard what's-said-must-match-what's-shown check."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.lessons = os.path.join(self.tmp.name, "lessons.jsonl")
+
+    def use(self, *replies):
+        client = FakeClient(*replies)
+        patcher = mock.patch("llm_client.get_client", return_value=client)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return client
+
+    def test_each_scene_line_reaches_exactly_the_shot_that_claims_it(self):
+        written = {"scene_id": "sc01", **scene(dialogue=[{"speaker": "Kai", "line": "It holds."}])}
+        self.use({"shots": [board(dialogue=[{"speaker": "Kai", "line": "It holds."}])]}, camera(), slots())
+        shots = sp.generate_shots_for_scene(written, ANCHOR, None, KNOWLEDGE, self.lessons)
+        self.assertEqual(shots[0]["dialogue"], [{"speaker": "Kai", "line": "It holds."}])
+        self.assertEqual(shots[0]["errors"], [])
+
+    def test_a_shot_inventing_a_line_not_in_the_scene_is_an_error(self):
+        written = {"scene_id": "sc01", **scene(dialogue=[])}
+        bad = {"shots": [board(dialogue=[{"speaker": "Kai", "line": "Made up."}])]}
+        self.use(bad, bad)
+        with self.assertRaises(sp.LLMOutputError) as ctx:
+            sp.generate_shots_for_scene(written, ANCHOR, None, KNOWLEDGE, self.lessons)
+        self.assertIn("not in the scene", str(ctx.exception))
+
+    def test_a_scene_line_never_assigned_to_any_shot_is_an_error(self):
+        written = {"scene_id": "sc01", **scene(dialogue=[{"speaker": "Kai", "line": "It holds."}])}
+        bad = {"shots": [board(dialogue=[])]}
+        self.use(bad, bad)
+        with self.assertRaises(sp.LLMOutputError) as ctx:
+            sp.generate_shots_for_scene(written, ANCHOR, None, KNOWLEDGE, self.lessons)
+        self.assertIn("never assigned to a shot", str(ctx.exception))
+
+
+class TestStoryboardAsksForMoreShotsUpFrontOnATenScene(unittest.TestCase):
+    """_MIN_SHOTS_FOR_CLIMAX=2 is correctly enforced as a retry-triggering
+    validator, but the FIRST attempt's own task text told every scene (Ten
+    included) "1 to 3 shots" -- so a model that picked 1 shot for a Ten
+    scene wasted a retry it could have avoided if the first ask already
+    said "at least 2". Non-Ten scenes keep the original "1 to 3" wording."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.lessons = os.path.join(self.tmp.name, "lessons.jsonl")
+
+    def use(self, *replies):
+        client = FakeClient(*replies)
+        patcher = mock.patch("llm_client.get_client", return_value=client)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return client
+
+    def test_ten_scene_storyboard_task_asks_for_at_least_two_shots(self):
+        written = {"scene_id": "sc01", **scene(function="Ten")}
+        client = self.use({"shots": [board(), board()]}, camera(), slots(), camera(), slots())
+        sp.generate_shots_for_scene(written, ANCHOR, None, KNOWLEDGE, self.lessons)
+        storyboard_task = client.requests[0][-1]["content"]
+        self.assertIn("2 to 3 shots", storyboard_task)
+
+    def test_non_ten_scene_storyboard_task_is_unchanged(self):
+        written = {"scene_id": "sc01", **scene(function="Ki")}
+        client = self.use({"shots": [board()]}, camera(), slots())
+        sp.generate_shots_for_scene(written, ANCHOR, None, KNOWLEDGE, self.lessons)
+        storyboard_task = client.requests[0][-1]["content"]
+        self.assertIn("1 to 3 shots", storyboard_task)
+
+
+class TestCameraStagePaletteRuleAlsoExcludesRevealColors(unittest.TestCase):
+    """avant_excluded_colors reaches _write_prompt's palette-rule hint, but
+    _direct_camera (the camera-direction stage, called BEFORE _write_prompt)
+    built its own "Lighting must be possible..." line from
+    _palette_rule(visual_anchor) with no exclude at all -- so the
+    camera-direction LLM call for an avant/pre-reveal shot was still told
+    the reveal-only color was an allowed hex code, the same class of leak
+    the video-prompt stage was fixed for."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.lessons = os.path.join(self.tmp.name, "lessons.jsonl")
+
+    def use(self, *replies):
+        client = FakeClient(*replies)
+        patcher = mock.patch("llm_client.get_client", return_value=client)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return client
+
+    def test_avant_shot_camera_task_does_not_offer_the_reveal_color_as_allowed(self):
+        written = {"scene_id": "sc01", "is_avant": True, **scene()}
+        client = self.use({"shots": [board()]}, camera(), slots())
+        sp.generate_shots_for_scene(written, ANCHOR, None, KNOWLEDGE, self.lessons,
+                                     avant_excluded_colors={"#ff8a3d"})
+        camera_task = client.requests[1][-1]["content"]
+        palette_line = next(line for line in camera_task.splitlines() if "hex codes you may write" in line)
+        self.assertNotIn("#ff8a3d", palette_line)
+        self.assertIn("#15100c", palette_line)
+
+
+class TestProductionBibleShowsShotLevelDialogue(unittest.TestCase):
+    """dialogue now reaches shots[], but the human-readable production bible
+    still only showed it at the whole-scene level -- so a reader could not
+    see, next to a shot's own action/camera/prompt, exactly which line (if
+    any) is spoken in it."""
+
+    def _shot(self, dialogue):
+        return {
+            "shot_id": "sc01_sh01", "valid": True, "render_tier": "HIGGSFIELD_SAKUGA_1080P",
+            "duration_sec": 4.0, "continuity_mode": "NEW_SCENE",
+            "camera": {"shot_size": "MEDIUM", "lens": "35mm", "movement": "dolly-in"},
+            "screen_axis": {"subject_side": "left", "facing_direction": "right"},
+            "action": "raises the hammer", "start_frame": "hammer at hip", "end_frame": "hammer overhead",
+            "errors": [], "warnings": [], "prompt": "", "dialogue": dialogue,
+        }
+
+    def test_a_shot_with_a_line_shows_the_speaker_and_line(self):
+        section = "\n".join(production_bible._shot_section(self._shot([{"speaker": "Kai", "line": "Again."}])))
+        self.assertIn('**Says (Kai):** "Again."', section)
+
+    def test_a_shot_with_no_line_shows_nothing_extra(self):
+        section = "\n".join(production_bible._shot_section(self._shot([])))
+        self.assertNotIn("**Says", section)
 
 
 class TestWorldPhysicsGuardIsReportedNotJustSilentlyOptional(unittest.TestCase):

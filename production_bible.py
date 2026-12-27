@@ -59,6 +59,7 @@ def _shot_section(shot: dict) -> list[str]:
         f"- **Start frame:** {shot['start_frame']}",
         f"- **End frame:** {shot['end_frame']}",
     ]
+    lines += [f'- **Says ({d["speaker"]}):** "{d["line"]}"' for d in shot.get("dialogue") or []]
     lines += [f"- **Error:** {e}" for e in shot["errors"]]
     lines += [f"- **Check:** {w}" for w in shot["warnings"]]
     if shot["prompt"]:

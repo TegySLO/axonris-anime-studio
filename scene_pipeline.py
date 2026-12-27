@@ -14,6 +14,7 @@
 # Things the LLM is deliberately NOT trusted with, because the studio docs
 # require them to be identical everywhere: the Visual Anchor (human-written,
 # inserted verbatim), shot ids, slot headers and the screen-axis sentence.
+import collections
 import json
 import math
 import os
@@ -30,6 +31,12 @@ MAX_SHOTS_PER_SCENE = 3
 MIN_SCENARIO_WORDS = 60  # 80-150 are asked for
 MIN_SHOT_SEC, MAX_SHOT_SEC = 2.0, 5.0
 MIN_PROMPT_WORDS, MAX_PROMPT_WORDS = 50, 95  # doc 05 asks for 60-80; small tolerance
+
+# Real sourced anime pacing data (see studio_knowledge/04_sakuga_cinematography.md):
+# a Ten (climax/twist) scene read as a single AI video-clip, not anime cutting,
+# when it got only 1 shot -- this threshold is enforced in the loop, via
+# _ask's existing retry, not just reported afterwards.
+_MIN_SHOTS_FOR_CLIMAX = 2
 
 SLOT_KEYS = {
     "camera_lens": "[CAMERA & LENS]",
@@ -276,7 +283,12 @@ and heard. "dialogue" and "open_questions" may be empty lists."""
 # -- E-konte: scene -> shots --------------------------------------------------
 
 def _storyboard(scene: dict, visual_anchor: str, knowledge_dir: str, lessons_path: str, llm_tier: str) -> list[dict]:
-    task = f"""Break this scene into 1 to {MAX_SHOTS_PER_SCENE} shots, in screen order.
+    # A Ten scene's own check() below rejects fewer than _MIN_SHOTS_FOR_CLIMAX
+    # shots and triggers a retry -- asking for that minimum on the FIRST
+    # attempt avoids wasting that retry whenever the model would otherwise
+    # have picked just one shot.
+    min_shots = _MIN_SHOTS_FOR_CLIMAX if scene.get("function") == "Ten" else 1
+    task = f"""Break this scene into {min_shots} to {MAX_SHOTS_PER_SCENE} shots, in screen order.
 
 SCENE:
 {json.dumps({k: v for k, v in scene.items() if k not in ("warnings", "open_questions")}, ensure_ascii=False, indent=2)}
@@ -293,9 +305,18 @@ Return:
   "action": "the single physical action",
   "start_frame": "what the first frame shows: pose and composition",
   "end_frame": "what the last frame shows: pose and composition",
-  "anchor_subject_visible": true
+  "anchor_subject_visible": true,
+  "pre_reveal": false,
+  "dialogue": [{{"speaker": "name", "line": "spoken line"}}]
 }}]}}
-"anchor_subject_visible" is false only when nothing described in the Visual Anchor is in the shot."""
+"anchor_subject_visible" is false only when nothing described in the Visual Anchor is in the shot.
+"pre_reveal" is true only when the scene itself shows the character GAINING some signature equipment or
+power that the Visual Anchor already describes (so this shot happens before that moment) -- almost
+always false; most scenes are entirely before or entirely after the gain, which is_avant/the scene
+breakdown already handles.
+"dialogue" assigns each of the scene's own dialogue lines to the ONE shot where it is spoken, copied
+word for word -- every line in the scene must appear in exactly one shot's "dialogue", never split,
+never duplicated, never invented, never paraphrased. A shot with no speech gets an empty list."""
 
     def check(data):
         shots = _object_list(data, "shots")
@@ -304,17 +325,45 @@ Return:
         errors = []
         if len(shots) > MAX_SHOTS_PER_SCENE:
             errors.append(f"at most {MAX_SHOTS_PER_SCENE} shots per scene, got {len(shots)}")
+        if scene.get("function") == "Ten" and len(shots) < _MIN_SHOTS_FOR_CLIMAX:
+            errors.append(
+                f"this is a Ten (climax/twist) scene, the core beat of the story -- it needs "
+                f"at least {_MIN_SHOTS_FOR_CLIMAX} shots to read as anime cutting, not a single AI clip, "
+                f"got {len(shots)}")
+        shot_dialogues = []
         for i, shot in enumerate(shots, 1):
             errors += _missing(shot, ("action", "start_frame", "end_frame"), f"shot {i}")
             if _is_filled(shot.get("start_frame")) and _text(shot["start_frame"]) == _text(shot.get("end_frame")):
                 errors.append(f"shot {i}: start_frame and end_frame are identical, so there is no movement")
+            raw_dialogue = shot.get("dialogue") or []
+            if not (isinstance(raw_dialogue, list) and all(
+                    isinstance(d, dict) and _is_filled(d.get("speaker")) and _is_filled(d.get("line"))
+                    for d in raw_dialogue)):
+                errors.append(f"shot {i}: every 'dialogue' entry needs a 'speaker' and a 'line'")
+                raw_dialogue = []
+            shot_dialogues.append([{"speaker": _text(d["speaker"]), "line": _text(d["line"])} for d in raw_dialogue])
+        # What's said must match what's shown: every scene line reaches
+        # exactly one shot, word for word -- never dropped, never invented.
+        if not errors:
+            scene_lines = collections.Counter(
+                (_text(d.get("speaker")), _text(d.get("line"))) for d in (scene.get("dialogue") or []))
+            shot_lines = collections.Counter(
+                (d["speaker"], d["line"]) for sd in shot_dialogues for d in sd)
+            for key, extra in (shot_lines - scene_lines).items():
+                errors.append(f"dialogue '{key[1]}' ({key[0]}) assigned to a shot but not in the scene, {extra}x")
+            for key, missing in (scene_lines - shot_lines).items():
+                errors.append(f"dialogue '{key[1]}' ({key[0]}) never assigned to a shot, {missing}x")
         boards = [{
             "action": _text(s.get("action")),
             "start_frame": _text(s.get("start_frame")),
             "end_frame": _text(s.get("end_frame")),
             # Anything but an explicit false keeps the anchor in the prompt.
             "anchor_subject_visible": s.get("anchor_subject_visible") is not False,
-        } for s in shots]
+            # Opt-in, default false: only an explicit true suppresses the
+            # anchor mid-scene (see _assemble_prompt/_write_prompt).
+            "pre_reveal": s.get("pre_reveal") is True,
+            "dialogue": shot_dialogues[i],
+        } for i, s in enumerate(shots)]
         return (None if errors else boards), errors, []
 
     boards, _errors, _notes = _ask(
@@ -428,7 +477,8 @@ def _check_camera(shot: dict, prev: dict | None) -> tuple[list[str], list[str]]:
 
 
 def _direct_camera(scene: dict, shot_id: str, board: dict, visual_anchor: str, prev_shot: dict | None,
-                   knowledge_dir: str, lessons_path: str, llm_tier: str) -> dict:
+                   knowledge_dir: str, lessons_path: str, llm_tier: str,
+                   avant_excluded_colors: "frozenset[str] | set[str]" = frozenset()) -> dict:
     # One shot per call on purpose: asked for a list, qwen2.5-coder:14b nested
     # it differently in every trial run and lost whole scenes that way.
     if prev_shot:
@@ -438,6 +488,7 @@ def _direct_camera(scene: dict, shot_id: str, board: dict, visual_anchor: str, p
                     f"It ended on: {prev_shot.get('end_frame')}")
     else:
         previous = "none, so continuity_mode must be NEW_SCENE"
+    exclude = avant_excluded_colors if (scene.get("is_avant") or board.get("pre_reveal")) else frozenset()
     task = f"""Decide how this one shot is filmed. Do not change what happens in it.
 
 SCENE: {scene.get('title', '')} -- {scene.get('location', '')}
@@ -484,7 +535,7 @@ Allowed values (write only the value itself):
   the scene text does not support.
 - subject_side, facing_direction: left or right.
 - shot_size: {', '.join(SHOT_SIZES)}.
-Lighting must be possible at this location. {_palette_rule(visual_anchor)}
+Lighting must be possible at this location. {_palette_rule(visual_anchor, exclude=exclude)}
 Keep screen_axis the same as the previous shot unless this is NEW_SCENE. Change the shot size on a cut to a new angle.
 Set axis_reset_neutral_shot to true only for a deliberate neutral shot on the axis itself."""
 
@@ -516,7 +567,26 @@ ANTI_AURA_SENTENCE = ("localized emissive glow strictly confined to the named li
                       "character body aura, no glowing hair.")
 
 
-def _assemble_prompt(shot: dict, slots: dict, visual_anchor: str, anti_aura_lock: bool = False) -> str:
+def _anchor_without_reveal(visual_anchor: str, exclude_colors: "frozenset[str] | set[str]") -> str:
+    """A pre_reveal shot is the SAME character, in the SAME place, just
+    before gaining one later detail (a gauntlet, a glow) -- unlike is_avant
+    (a genuinely different person/world), dropping the WHOLE anchor loses
+    base identity (age, build, coat) that is true in every shot of the
+    story. Only the sentence(s) naming an excluded (reveal-only) color are
+    stripped; everything else in the anchor survives. With no colors
+    configured, there's no way to tell which part is reveal-only, so this
+    falls back to the old, safe behavior of suppressing the anchor
+    entirely (empty string) rather than guessing."""
+    if not exclude_colors:
+        return ""
+    excluded_lower = {c.lower() for c in exclude_colors}
+    sentences = re.split(r"(?<=[.!?])\s+", visual_anchor.strip())
+    kept = [s for s in sentences if not any(c in s.lower() for c in excluded_lower)]
+    return " ".join(kept).strip()
+
+
+def _assemble_prompt(shot: dict, slots: dict, visual_anchor: str, anti_aura_lock: bool = False,
+                      exclude_colors: "frozenset[str] | set[str]" = frozenset()) -> str:
     """Slot text comes from the LLM; axis, anchor and environment_lock are
     inserted here so they cannot be paraphrased. An unfilled slot is left
     out entirely, which is what makes validate_7slot_prompt() report it.
@@ -540,7 +610,8 @@ def _assemble_prompt(shot: dict, slots: dict, visual_anchor: str, anti_aura_lock
             text = _text(slots.get(key)).removeprefix(header).strip()
         if not _is_filled(text):
             continue
-        if key == "lighting_palette" and anti_aura_lock and shot["anchor_subject_visible"] and not shot.get("is_avant"):
+        if (key == "lighting_palette" and anti_aura_lock and shot["anchor_subject_visible"]
+                and not (shot.get("is_avant") or shot.get("pre_reveal"))):
             text = text.rstrip()
             if text and text[-1] not in ".!?":
                 text += "."
@@ -555,14 +626,20 @@ def _assemble_prompt(shot: dict, slots: dict, visual_anchor: str, anti_aura_lock
             # review, 2026-12-26: one omitted "false" leaked the anchor,
             # hex codes included, into a pre-reveal prompt).
             if shot["anchor_subject_visible"] and not shot.get("is_avant"):
-                # G-1254 director review: a bare space here read as run-on
-                # prose whenever the model's action text had no trailing
-                # punctuation (e.g. "...on hand and keyboard Axonris: thin
-                # undernourished..."). Force a sentence boundary instead.
-                text = text.rstrip()
-                if text and text[-1] not in ".!?":
-                    text += "."
-                text += f" {visual_anchor.strip()}"
+                # pre_reveal keeps base identity, stripping only the
+                # reveal-specific sentence(s) -- see _anchor_without_reveal.
+                anchor_text = (_anchor_without_reveal(visual_anchor, exclude_colors)
+                               if shot.get("pre_reveal") else visual_anchor.strip())
+                if anchor_text:
+                    # G-1254 director review: a bare space here read as
+                    # run-on prose whenever the model's action text had no
+                    # trailing punctuation (e.g. "...on hand and keyboard
+                    # Kai: thin, grim-faced..."). Force a sentence
+                    # boundary instead.
+                    text = text.rstrip()
+                    if text and text[-1] not in ".!?":
+                        text += "."
+                    text += f" {anchor_text}"
         lines.append(f"{header} {text}")
     return "\n".join(lines)
 
@@ -572,14 +649,15 @@ def _write_prompt(scene: dict, shot: dict, visual_anchor: str, knowledge_dir: st
                   anti_aura_lock: bool = False) -> None:
     """Fill shot['prompt'] and add any remaining prompt problems to the shot.
 
-    avant_excluded_colors only applies to a shot with is_avant True (a
-    pre-reveal/before-the-story's-power-exists shot) -- it never restricts
-    a shot after the reveal, and is empty by default for any story that has
-    no such split. anti_aura_lock: see _assemble_prompt/ANTI_AURA_SENTENCE."""
-    exclude = avant_excluded_colors if shot.get("is_avant") else frozenset()
+    avant_excluded_colors only applies to a shot with is_avant or pre_reveal
+    True (a shot before the story's power/equipment exists yet) -- it never
+    restricts a shot after the reveal, and is empty by default for any
+    story that has no such split. anti_aura_lock: see
+    _assemble_prompt/ANTI_AURA_SENTENCE."""
+    exclude = avant_excluded_colors if (shot.get("is_avant") or shot.get("pre_reveal")) else frozenset()
     brief = {k: shot[k] for k in ("duration_sec", "continuity_mode", "screen_axis", "camera", "action",
                                   "start_frame", "end_frame", "anchor_subject_visible", "condition",
-                                  "color_delta", "shot_role", "render_tier", "is_avant")}
+                                  "color_delta", "shot_role", "render_tier", "is_avant", "pre_reveal")}
     task = f"""Write the video prompt for this one shot, as seven slots.
 
 SHOT:
@@ -608,7 +686,8 @@ All seven together: 60-80 words. Concrete physical description only, no poetic l
     allowed_hex = {h.lower() for h in _HEX_RE.findall(visual_anchor)} - excluded_lower
 
     def check(data):
-        prompt = _assemble_prompt(shot, data, visual_anchor, anti_aura_lock=anti_aura_lock)
+        prompt = _assemble_prompt(shot, data, visual_anchor, anti_aura_lock=anti_aura_lock,
+                                   exclude_colors=exclude)
         errors = shot_spec.validate_7slot_prompt(prompt)
         notes = []
         written = " ".join(_text(data.get(k)) for k in SLOT_KEYS)
@@ -643,7 +722,8 @@ def generate_shots_for_scene(scene: dict, visual_anchor: str, prev_shot: dict | 
     shots = []
     for i, board in enumerate(boards, 1):
         shot = _direct_camera(scene, f"{scene['scene_id']}_sh{i:02d}", board, visual_anchor, prev_shot,
-                              knowledge_dir, lessons_path, llm_tier)
+                              knowledge_dir, lessons_path, llm_tier,
+                              avant_excluded_colors=avant_excluded_colors)
         shot["prompt"] = ""
         if shot["errors"]:
             # The prompt is derived from these values; writing one from a
