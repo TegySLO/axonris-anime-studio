@@ -408,6 +408,18 @@ class TestFullEpisode(PipelineTestCase):
         with open(path[:-3] + ".json", encoding="utf-8") as f:
             self.assertEqual(json.load(f), episode)
 
+    def test_scenes_reach_the_preflight_climax_pacing_check(self):
+        # 2026-12-27 (Muse review, T1): generate_full_episode's own call to
+        # pipeline.preflight_check_shot_list omitted scenes= entirely, so
+        # check_minimum_cuts_for_climax (inside preflight) always saw
+        # scenes=[] in production -- the climax-pacing check this project
+        # built was dead on every real episode, the storyboard-level retry
+        # being the only thing actually catching a 1-shot Ten scene.
+        self.use({"scenes": [scene()]}, {"shots": [board()]}, camera(), slots())
+        with mock.patch("pipeline.preflight_check_shot_list", wraps=sp.pipeline.preflight_check_shot_list) as spy:
+            episode = self.episode(1)
+        self.assertEqual(spy.call_args.kwargs["scenes"], episode["scenes"])
+
     def test_death_premise_flows_premise_into_preflight_avant_check(self):
         # G-1253: a properly split episode (is_avant scene in a modern room,
         # non-avant scene in the slum, with Python-stamped [ENVIRONMENT LOCK]

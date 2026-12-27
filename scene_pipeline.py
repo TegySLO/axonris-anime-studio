@@ -779,7 +779,7 @@ def generate_full_episode(premise: str, visual_anchor: str, num_scenes: int, kno
         shots += new_shots
         prev_shot = new_shots[-1]
 
-    preflight = pipeline.preflight_check_shot_list(visual_anchor, shots, premise)
+    preflight = pipeline.preflight_check_shot_list(visual_anchor, shots, premise, scenes=scenes)
     return {
         "premise": premise,
         "visual_anchor": visual_anchor,
