@@ -1,0 +1,8 @@
+{
+  "_comment": "Per-character TTS voice registry, used by character_voice_assignment.py. Each voice is chosen ONCE and reused for every line that character ever speaks -- that consistency is the whole point. voice_type/voice_id come from the Higgsfield MCP list_voices tool (preset) or create_voice (your own cloned voice, element). Replace these example entries with your own story's characters.",
+  "ExampleCharacterA": {
+    "voice_type": "preset",
+    "voice_id": "REPLACE-WITH-A-REAL-VOICE-ID-FROM-list_voices",
+    "note": "placeholder -- call list_voices, pick one, listen to its preview_url, then replace this voice_id."
+  }
+}

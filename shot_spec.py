@@ -258,6 +258,45 @@ def detect_yoin_hold(shots: list[dict]) -> list[str]:
 
 _MIN_SHOTS_FOR_TEN = 2
 
+# studio_knowledge/07_episode_structure_assembly.md rule 2 (transition
+# grammar): how a scene cuts INTO the next one is a deliberate choice,
+# not Higgsfield's silent hard-cut default.
+VALID_SCENE_TRANSITION_TYPES = {"hard_cut", "match_cut", "fade_to_black"}
+
+
+def validate_scene_transition_type(scene: dict) -> list[str]:
+    """Missing transition_type defaults to hard_cut (the common case) and
+    is valid; only an explicit, unrecognized value is an error."""
+    transition_type = scene.get("transition_type", "hard_cut")
+    if transition_type not in VALID_SCENE_TRANSITION_TYPES:
+        scene_id = scene.get("scene_id") or "<missing scene_id>"
+        return [
+            f"scene '{scene_id}' has transition_type '{transition_type}', "
+            f"not one of {sorted(VALID_SCENE_TRANSITION_TYPES)}"
+        ]
+    return []
+
+
+# 2026-12-27: alongside silent_mouth_postdub (the user dubs their own
+# voice later), a scene can opt into tts_generated -- a consistent
+# per-character voice_id generated via character_voice_assignment.py/
+# Higgsfield TTS, no manual dubbing needed.
+VALID_DIALOGUE_MODES = {"silent_mouth_postdub", "tts_generated"}
+
+
+def validate_dialogue_mode(scene: dict) -> list[str]:
+    """Missing dialogue_mode defaults to silent_mouth_postdub (the
+    existing, already-shipped convention) and is valid; only an explicit,
+    unrecognized value is an error."""
+    dialogue_mode = scene.get("dialogue_mode", "silent_mouth_postdub")
+    if dialogue_mode not in VALID_DIALOGUE_MODES:
+        scene_id = scene.get("scene_id") or "<missing scene_id>"
+        return [
+            f"scene '{scene_id}' has dialogue_mode '{dialogue_mode}', "
+            f"not one of {sorted(VALID_DIALOGUE_MODES)}"
+        ]
+    return []
+
 
 def check_minimum_cuts_for_climax(scenes: list[dict], shots: list[dict]) -> list[str]:
     """2026-12-26: check_pacing_rhythm only ever catches too MANY long

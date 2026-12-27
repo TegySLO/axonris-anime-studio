@@ -226,3 +226,47 @@ class TestMinorSafetyScanWiredIntoPreflight(unittest.TestCase):
         shot = dict(_VALID_SHOT, shot_id="S01")
         report = pipeline.preflight_check_shot_list(_VALID_ANCHOR, [shot])
         self.assertEqual(report["minor_safety_warnings"], [])
+
+
+class TestSceneTransitionAndDialogueModeWiredIntoPreflight(unittest.TestCase):
+    def test_an_invalid_transition_type_fails_preflight(self):
+        shot = dict(_VALID_SHOT, shot_id="sc01_sh01", scene_id="sc01")
+        scenes = [{"scene_id": "sc01", "transition_type": "crossfade"}]
+        report = pipeline.preflight_check_shot_list(_VALID_ANCHOR, [shot], scenes=scenes)
+        self.assertFalse(report["ok"])
+        self.assertEqual(len(report["scene_errors"]), 1)
+        self.assertIn("crossfade", report["scene_errors"][0])
+
+    def test_an_invalid_dialogue_mode_fails_preflight(self):
+        shot = dict(_VALID_SHOT, shot_id="sc01_sh01", scene_id="sc01")
+        scenes = [{"scene_id": "sc01", "dialogue_mode": "generated_voice"}]
+        report = pipeline.preflight_check_shot_list(_VALID_ANCHOR, [shot], scenes=scenes)
+        self.assertFalse(report["ok"])
+        self.assertEqual(len(report["scene_errors"]), 1)
+        self.assertIn("generated_voice", report["scene_errors"][0])
+
+    def test_tts_generated_scene_without_an_emotion_note_fails_preflight(self):
+        shot = dict(_VALID_SHOT, shot_id="sc01_sh01", scene_id="sc01",
+                    dialogue=[{"speaker": "CharacterA", "line": "Hi."}])
+        scenes = [{"scene_id": "sc01", "dialogue_mode": "tts_generated"}]
+        report = pipeline.preflight_check_shot_list(_VALID_ANCHOR, [shot], scenes=scenes)
+        self.assertFalse(report["ok"])
+        self.assertEqual(len(report["scene_errors"]), 1)
+
+    def test_silent_mouth_postdub_scene_needs_no_emotion_note(self):
+        shot = dict(_VALID_SHOT, shot_id="sc01_sh01", scene_id="sc01",
+                    dialogue=[{"speaker": "CharacterA", "line": "Hi."}])
+        scenes = [{"scene_id": "sc01", "dialogue_mode": "silent_mouth_postdub"}]
+        report = pipeline.preflight_check_shot_list(_VALID_ANCHOR, [shot], scenes=scenes)
+        self.assertEqual(report["scene_errors"], [])
+
+    def test_a_shot_with_three_speakers_is_a_pacing_warning_not_a_hard_error(self):
+        shot = dict(_VALID_SHOT, shot_id="sc01_sh01", scene_id="sc01", dialogue=[
+            {"speaker": "A", "line": "x", "emotion": "calm, low voice"},
+            {"speaker": "B", "line": "y", "emotion": "sharp, impatient"},
+            {"speaker": "C", "line": "z", "emotion": "quiet, uncertain"},
+        ])
+        scenes = [{"scene_id": "sc01", "dialogue_mode": "tts_generated"}]
+        report = pipeline.preflight_check_shot_list(_VALID_ANCHOR, [shot], scenes=scenes)
+        self.assertTrue(report["ok"])
+        self.assertEqual(len(report["pacing_warnings"]), 1)

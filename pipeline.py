@@ -4,6 +4,7 @@
 # Higgsfield credits (Blaz: "samo 100 creditsov, zelo malo").
 import re
 
+import character_voice_assignment
 import minor_safety_check
 import settei
 import shot_spec
@@ -83,14 +84,31 @@ def preflight_check_shot_list(
 
     avant_errors = check_avant_split(premise, shots) if premise else []
 
+    scene_errors: list[str] = []
+    tts_generated_scene_ids = set()
+    for scene in (scenes or []):
+        scene_errors.extend(shot_spec.validate_scene_transition_type(scene))
+        scene_errors.extend(shot_spec.validate_dialogue_mode(scene))
+        if scene.get("dialogue_mode") == "tts_generated":
+            tts_generated_scene_ids.add(scene.get("scene_id"))
+
+    # Only a scene that opted into generated voice needs a real emotion
+    # note per line -- silent_mouth_postdub is performed live by the user,
+    # who needs no written delivery direction.
+    for shot in shots:
+        if shot.get("scene_id") in tts_generated_scene_ids:
+            scene_errors.extend(character_voice_assignment.validate_emotion_present(shot.get("dialogue") or []))
+
     return {
-        "ok": not anchor_errors and not shot_errors and not avant_errors,
+        "ok": not anchor_errors and not shot_errors and not avant_errors and not scene_errors,
         "anchor_errors": anchor_errors,
         "shot_errors": shot_errors,
         "avant_errors": avant_errors,
+        "scene_errors": scene_errors,
         "pacing_warnings": (
             shot_spec.check_pacing_rhythm(shots)
             + shot_spec.check_minimum_cuts_for_climax(scenes or [], shots)
+            + character_voice_assignment.check_shot_speaker_complexity(shots)
         ),
         "minor_safety_warnings": minor_safety_check.scan_shots_for_minor_safety_risk(shots)["flagged_shot_ids"],
     }
