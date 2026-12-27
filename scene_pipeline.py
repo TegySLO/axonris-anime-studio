@@ -727,6 +727,15 @@ def _assemble_prompt(shot: dict, slots: dict, visual_anchor: str, anti_aura_lock
                         text += "."
                     text += f" {anchor_text}"
         lines.append(f"{header} {text}")
+    # Muse comparative review, D1, 2026-12-27: dialogue was assigned to a
+    # shot in _storyboard but never reached the VideoPrompt stage at all --
+    # no generated shot ever knew a line was being spoken in it. Stamped
+    # deterministically (not left to the LLM): the mouth moves in sync
+    # with the words, no voice is generated, the real voice is recorded
+    # over it afterward (silent_mouth_postdub).
+    for d in shot.get("dialogue") or []:
+        lines.append(f'[DIALOGUE] {d["speaker"]} mouths these words, lips moving in sync, '
+                      f'no voice generated (silent, post-dub later): "{d["line"]}"')
     return "\n".join(lines)
 
 

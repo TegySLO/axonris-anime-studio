@@ -585,6 +585,43 @@ class TestPreRevealAcceptsTruthyNonBoolValues(unittest.TestCase):
         self.assertFalse(shots[0]["pre_reveal"])
 
 
+class TestAssemblePromptCarriesDialogueAsSilentMouthSync(unittest.TestCase):
+    """Muse comparative review, D1, 2026-12-27: dialogue never reached the
+    VideoPrompt stage at all -- shot["dialogue"] (assigned in _storyboard)
+    stopped there, so no generated shot ever knew a line was being spoken
+    in it. A silent_mouth_postdub mode (mouth moves in sync, no voice
+    generated, real voice recorded over it afterward) is stamped
+    deterministically rather than left to the LLM."""
+
+    def _shot(self, dialogue):
+        return {
+            "screen_axis": {"subject_side": "left", "facing_direction": "right"},
+            "anchor_subject_visible": False, "is_avant": False, "environment_lock": "",
+            "dialogue": dialogue,
+        }
+
+    def test_a_spoken_line_is_stamped_into_the_prompt_as_silent_mouth_sync(self):
+        shot = self._shot([{"speaker": "Kai", "line": "It holds."}])
+        prompt = sp._assemble_prompt(shot, {"subject": "kneeling by the fire"}, "")
+        self.assertIn("Kai", prompt)
+        self.assertIn('"It holds."', prompt)
+        self.assertIn("no voice generated", prompt)
+
+    def test_a_silent_shot_gets_no_dialogue_line_at_all(self):
+        shot = self._shot([])
+        prompt = sp._assemble_prompt(shot, {"subject": "kneeling by the fire"}, "")
+        self.assertNotIn("no voice generated", prompt)
+
+    def test_two_lines_from_two_speakers_both_reach_the_prompt(self):
+        shot = self._shot([{"speaker": "Kai", "line": "Always at three?"},
+                            {"speaker": "Elder", "line": "Always."}])
+        prompt = sp._assemble_prompt(shot, {"subject": "by the pot"}, "")
+        self.assertIn('Kai mouths', prompt)
+        self.assertIn('"Always at three?"', prompt)
+        self.assertIn('Elder mouths', prompt)
+        self.assertIn('"Always."', prompt)
+
+
 class TestCheckCameraFreeTierCostAwareness(unittest.TestCase):
     """2026-12-26 (Muse review, confirmed by grep): shot_spec.default_render_tier()
     (doc 04:87-89's documented "INSERT_MACRO/PILLOW_ENV shots up to 2.0s go to
