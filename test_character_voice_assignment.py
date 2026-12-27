@@ -50,6 +50,13 @@ class TestResolveDialogueVoices(unittest.TestCase):
         self.assertEqual(len(errors), 1)
         self.assertIn("Random Bystander", errors[0])
 
+    def test_an_on_screen_text_entry_needs_no_registered_voice(self):
+        dialogue = [{"speaker": "Terminal", "line": "Build failed: 1 error.", "channel": "on_screen_text"}]
+        resolved, errors = cva.resolve_dialogue_voices(dialogue, _REGISTRY)
+        self.assertEqual(errors, [])
+        self.assertEqual(resolved[0]["line"], "Build failed: 1 error.")
+        self.assertNotIn("voice_id", resolved[0])
+
     def test_two_different_known_speakers_each_get_their_own_voice(self):
         dialogue = [
             {"speaker": "CharacterA", "line": "Hello.", "emotion": "tired, flat"},

@@ -24,6 +24,9 @@ def resolve_dialogue_voices(dialogue: list[dict], voice_registry: dict) -> tuple
     resolved = []
     errors = []
     for entry in dialogue:
+        if entry.get("channel") == "on_screen_text":
+            resolved.append(dict(entry))
+            continue
         speaker = entry.get("speaker")
         voice = voice_registry.get(speaker)
         if voice is None:
