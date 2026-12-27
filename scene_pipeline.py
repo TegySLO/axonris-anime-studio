@@ -136,6 +136,20 @@ def _is_filled(value) -> bool:
     return bool(_text(value)) and not _PLACEHOLDER_RE.search(_text(value))
 
 
+def _truthy_flag(value) -> bool:
+    """For safety flags (pre_reveal, is_avant) where a false negative is
+    the dangerous direction (Muse review, 2026-12-27, P6): a model answering
+    the JSON boolean true as the string "true" or as 1 must still count,
+    not silently fail `is True` and fall through to the unsafe default."""
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        return value == 1
+    if isinstance(value, str):
+        return value.strip().lower() == "true"
+    return False
+
+
 def _palette_rule(visual_anchor: str, exclude: frozenset[str] | set[str] = frozenset()) -> str:
     """exclude lets a caller keep a story's reveal-only signature color(s)
     (e.g. a power that doesn't exist yet in an avant/pre-reveal shot) out of
@@ -243,7 +257,7 @@ and heard. "dialogue" and "open_questions" may be empty lists."""
                 "function": function,
                 "purpose": _text(scene.get("purpose")),
                 "location": _text(scene.get("location")),
-                "is_avant": scene.get("is_avant") is True,
+                "is_avant": _truthy_flag(scene.get("is_avant")),
                 "scenario": _text(scene.get("scenario")),
                 "dialogue": dialogue,
                 "open_questions": [q for q in questions if _text(q)] if isinstance(questions, list) else [],
@@ -282,16 +296,75 @@ and heard. "dialogue" and "open_questions" may be empty lists."""
 
 # -- E-konte: scene -> shots --------------------------------------------------
 
+# A real climax/setup-payoff scene can need more shots than one
+# MAX_SHOTS_PER_SCENE-capped ekonte call carries (Muse comparative review,
+# PRIMERJAVA-MUSE-SCENARIJ.md, 2026-12-27: an 8-9 shot Ten scene was
+# rejected outright). _storyboard asks in several capped batches instead;
+# this ceiling bounds the LLM-call cost of doing so (Muse audit F1).
+_MAX_STORYBOARD_BATCHES = 3
+
+
 def _storyboard(scene: dict, visual_anchor: str, knowledge_dir: str, lessons_path: str, llm_tier: str) -> list[dict]:
+    scene_dialogue = scene.get("dialogue") or []
+    # One line of dialogue is a floor of one shot to speak it in; a Ten
+    # scene additionally needs at least _MIN_SHOTS_FOR_CLIMAX regardless of
+    # dialogue (see is_climax below).
+    needed = max(_MIN_SHOTS_FOR_CLIMAX if scene.get("function") == "Ten" else 1, len(scene_dialogue))
+    num_batches = min(_MAX_STORYBOARD_BATCHES, -(-needed // MAX_SHOTS_PER_SCENE))  # ceil division
+
+    all_boards: list[dict] = []
+    assigned_dialogue: list[dict] = []
+    for batch_index in range(num_batches):
+        remaining_dialogue = [d for d in scene_dialogue if d not in assigned_dialogue]
+        is_climax = scene.get("function") == "Ten" and batch_index == 0
+        is_final_batch = batch_index == num_batches - 1
+        try:
+            boards = _storyboard_batch(scene, visual_anchor, knowledge_dir, lessons_path, llm_tier,
+                                        prior_boards=all_boards, remaining_dialogue=remaining_dialogue,
+                                        require_climax_minimum=is_climax, is_final_batch=is_final_batch)
+        except LLMOutputError:
+            # The first batch failing outright means the scene could not be
+            # broken into shots at all -- propagate, same contract as
+            # before batching existed. A LATER batch failing (cost ceiling,
+            # model giving up) still leaves the shots already written usable.
+            if batch_index == 0:
+                raise
+            break
+        if not boards:
+            break
+        all_boards += boards
+        for b in boards:
+            assigned_dialogue += b["dialogue"]
+        if len(all_boards) >= needed:
+            break
+    return all_boards
+
+
+def _storyboard_batch(scene: dict, visual_anchor: str, knowledge_dir: str, lessons_path: str, llm_tier: str, *,
+                       prior_boards: list[dict], remaining_dialogue: list[dict],
+                       require_climax_minimum: bool, is_final_batch: bool) -> list[dict]:
+    """One ekonte call for up to MAX_SHOTS_PER_SCENE shots, continuing
+    after any prior_boards already produced for this scene and assigning
+    only from remaining_dialogue (lines already placed in an earlier
+    batch are not offered again)."""
     # A Ten scene's own check() below rejects fewer than _MIN_SHOTS_FOR_CLIMAX
     # shots and triggers a retry -- asking for that minimum on the FIRST
     # attempt avoids wasting that retry whenever the model would otherwise
     # have picked just one shot.
-    min_shots = _MIN_SHOTS_FOR_CLIMAX if scene.get("function") == "Ten" else 1
+    min_shots = _MIN_SHOTS_FOR_CLIMAX if require_climax_minimum else 1
+    continuity = ""
+    if prior_boards:
+        continuity = (f"\n\nShots already written for this scene (continue from here, screen order, "
+                       f"do not repeat them):\n"
+                       f"{json.dumps([{'action': b['action'], 'end_frame': b['end_frame']} for b in prior_boards], ensure_ascii=False, indent=2)}")
     task = f"""Break this scene into {min_shots} to {MAX_SHOTS_PER_SCENE} shots, in screen order.
 
 SCENE:
-{json.dumps({k: v for k, v in scene.items() if k not in ("warnings", "open_questions")}, ensure_ascii=False, indent=2)}
+{json.dumps({k: v for k, v in scene.items() if k not in ("warnings", "open_questions", "dialogue")}, ensure_ascii=False, indent=2)}
+
+DIALOGUE LEFT TO PLACE (only these lines are still unassigned; assign from this list only, never invent, never
+reuse a line already written into an earlier shot):
+{json.dumps(remaining_dialogue, ensure_ascii=False, indent=2)}{continuity}
 
 VISUAL ANCHOR (fixed look, do not alter):
 {visual_anchor}
@@ -314,9 +387,9 @@ Return:
 power that the Visual Anchor already describes (so this shot happens before that moment) -- almost
 always false; most scenes are entirely before or entirely after the gain, which is_avant/the scene
 breakdown already handles.
-"dialogue" assigns each of the scene's own dialogue lines to the ONE shot where it is spoken, copied
-word for word -- every line in the scene must appear in exactly one shot's "dialogue", never split,
-never duplicated, never invented, never paraphrased. A shot with no speech gets an empty list."""
+"dialogue" assigns each shot's spoken lines from DIALOGUE LEFT TO PLACE only, copied word for word -- never
+split, never duplicated, never invented, never paraphrased, never a line from the "already written" list
+above. A shot with no speech gets an empty list."""
 
     def check(data):
         shots = _object_list(data, "shots")
@@ -325,7 +398,7 @@ never duplicated, never invented, never paraphrased. A shot with no speech gets 
         errors = []
         if len(shots) > MAX_SHOTS_PER_SCENE:
             errors.append(f"at most {MAX_SHOTS_PER_SCENE} shots per scene, got {len(shots)}")
-        if scene.get("function") == "Ten" and len(shots) < _MIN_SHOTS_FOR_CLIMAX:
+        if require_climax_minimum and len(shots) < _MIN_SHOTS_FOR_CLIMAX:
             errors.append(
                 f"this is a Ten (climax/twist) scene, the core beat of the story -- it needs "
                 f"at least {_MIN_SHOTS_FOR_CLIMAX} shots to read as anime cutting, not a single AI clip, "
@@ -342,17 +415,24 @@ never duplicated, never invented, never paraphrased. A shot with no speech gets 
                 errors.append(f"shot {i}: every 'dialogue' entry needs a 'speaker' and a 'line'")
                 raw_dialogue = []
             shot_dialogues.append([{"speaker": _text(d["speaker"]), "line": _text(d["line"])} for d in raw_dialogue])
-        # What's said must match what's shown: every scene line reaches
-        # exactly one shot, word for word -- never dropped, never invented.
+        # What's said must match what's shown: every assigned line must
+        # actually be one of this batch's remaining lines, never invented
+        # and never one already placed in an earlier batch.
         if not errors:
-            scene_lines = collections.Counter(
-                (_text(d.get("speaker")), _text(d.get("line"))) for d in (scene.get("dialogue") or []))
+            pool = collections.Counter(
+                (_text(d.get("speaker")), _text(d.get("line"))) for d in remaining_dialogue)
             shot_lines = collections.Counter(
                 (d["speaker"], d["line"]) for sd in shot_dialogues for d in sd)
-            for key, extra in (shot_lines - scene_lines).items():
-                errors.append(f"dialogue '{key[1]}' ({key[0]}) assigned to a shot but not in the scene, {extra}x")
-            for key, missing in (scene_lines - shot_lines).items():
-                errors.append(f"dialogue '{key[1]}' ({key[0]}) never assigned to a shot, {missing}x")
+            for key, extra in (shot_lines - pool).items():
+                errors.append(
+                    f"dialogue '{key[1]}' ({key[0]}) assigned to a shot but not in the unassigned pool "
+                    f"(invented, or already placed in an earlier shot), {extra}x")
+            # A line left over after the LAST batch has no further batch to
+            # catch it in -- that is a real drop, not just "not yet". An
+            # earlier batch is allowed to leave lines for the next one.
+            if is_final_batch:
+                for key, missing in (pool - shot_lines).items():
+                    errors.append(f"dialogue '{key[1]}' ({key[0]}) never assigned to a shot, {missing}x")
         boards = [{
             "action": _text(s.get("action")),
             "start_frame": _text(s.get("start_frame")),
@@ -361,7 +441,7 @@ never duplicated, never invented, never paraphrased. A shot with no speech gets 
             "anchor_subject_visible": s.get("anchor_subject_visible") is not False,
             # Opt-in, default false: only an explicit true suppresses the
             # anchor mid-scene (see _assemble_prompt/_write_prompt).
-            "pre_reveal": s.get("pre_reveal") is True,
+            "pre_reveal": _truthy_flag(s.get("pre_reveal")),
             "dialogue": shot_dialogues[i],
         } for i, s in enumerate(shots)]
         return (None if errors else boards), errors, []
@@ -580,7 +660,13 @@ def _anchor_without_reveal(visual_anchor: str, exclude_colors: "frozenset[str] |
     if not exclude_colors:
         return ""
     excluded_lower = {c.lower() for c in exclude_colors}
-    sentences = re.split(r"(?<=[.!?])\s+", visual_anchor.strip())
+    # Muse post-sync review, P1, 2026-12-27: a real project anchor is often
+    # written as ONE long comma-separated sentence, so splitting on
+    # sentence-enders alone treats the whole anchor as "the sentence" that
+    # names the reveal color and wipes out identity (age/build/clothes)
+    # along with it. Split at clause boundaries too -- only the clause
+    # naming the reveal color is lost, not the whole anchor.
+    sentences = re.split(r"(?<=[.!?,;])\s+|\s+--\s+", visual_anchor.strip())
     kept = [s for s in sentences if not any(c in s.lower() for c in excluded_lower)]
     return " ".join(kept).strip()
 

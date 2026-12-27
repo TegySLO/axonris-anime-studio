@@ -528,6 +528,63 @@ class TestAssemblePromptNeverPastesAnchorIntoAvantShots(unittest.TestCase):
         self.assertIn("#ff8a3d", prompt)
 
 
+class TestAnchorWithoutRevealKeepsIdentityOnARealSingleSentenceAnchor(unittest.TestCase):
+    """Muse post-sync review, P1, 2026-12-27: a real project anchor is often
+    written as ONE long comma-separated run-on sentence with a reveal clause
+    at the end. Splitting on sentence-enders alone treats the WHOLE anchor
+    as "the sentence" naming the reveal color and wipes out identity (age,
+    build, clothes) along with it -- reproduced directly against a realistic
+    single-sentence anchor."""
+
+    def test_a_real_single_sentence_anchor_keeps_identity_not_just_the_reveal_clause(self):
+        anchor = ("Kai: thin, grim-faced twelve-year-old boy with narrow shoulders and pale skin, "
+                   "unevenly cut dark hair, wears a patched tunic over worn trousers, no equipment "
+                   "-- a faint #ff8a3d glow kindles in his eyes and a translucent #15100c "
+                   "aura flickers around his raised hand, crisp dark anime linework.")
+        result = sp._anchor_without_reveal(anchor, {"#ff8a3d", "#15100c"})
+        self.assertIn("twelve-year-old boy", result)
+        self.assertIn("patched tunic", result)
+        self.assertNotIn("#ff8a3d", result)
+
+
+class TestPreRevealAcceptsTruthyNonBoolValues(unittest.TestCase):
+    """Muse post-sync review, P6, 2026-12-27: is_avant/pre_reveal used
+    `s.get(key) is True` -- a model answering the JSON boolean true as the
+    string "true" or as 1 fails that strict check silently and falls
+    through to the UNSAFE default (full post-reveal anchor shown early).
+    A false negative here is the dangerous direction."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.lessons = os.path.join(self.tmp.name, "lessons.jsonl")
+
+    def use(self, *replies):
+        client = FakeClient(*replies)
+        patcher = mock.patch("llm_client.get_client", return_value=client)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return client
+
+    def test_string_true_is_treated_as_pre_reveal(self):
+        written = {"scene_id": "sc01", **scene()}
+        self.use({"shots": [board(pre_reveal="true")]}, camera(), slots())
+        shots = sp.generate_shots_for_scene(written, ANCHOR, None, KNOWLEDGE, self.lessons)
+        self.assertTrue(shots[0]["pre_reveal"])
+
+    def test_numeric_one_is_treated_as_pre_reveal(self):
+        written = {"scene_id": "sc01", **scene()}
+        self.use({"shots": [board(pre_reveal=1)]}, camera(), slots())
+        shots = sp.generate_shots_for_scene(written, ANCHOR, None, KNOWLEDGE, self.lessons)
+        self.assertTrue(shots[0]["pre_reveal"])
+
+    def test_the_word_false_is_not_treated_as_pre_reveal(self):
+        written = {"scene_id": "sc01", **scene()}
+        self.use({"shots": [board(pre_reveal="false")]}, camera(), slots())
+        shots = sp.generate_shots_for_scene(written, ANCHOR, None, KNOWLEDGE, self.lessons)
+        self.assertFalse(shots[0]["pre_reveal"])
+
+
 class TestCheckCameraFreeTierCostAwareness(unittest.TestCase):
     """2026-12-26 (Muse review, confirmed by grep): shot_spec.default_render_tier()
     (doc 04:87-89's documented "INSERT_MACRO/PILLOW_ENV shots up to 2.0s go to
@@ -681,7 +738,7 @@ class TestShotLevelDialogue(unittest.TestCase):
         self.use(bad, bad)
         with self.assertRaises(sp.LLMOutputError) as ctx:
             sp.generate_shots_for_scene(written, ANCHOR, None, KNOWLEDGE, self.lessons)
-        self.assertIn("not in the scene", str(ctx.exception))
+        self.assertIn("not in the unassigned pool", str(ctx.exception))
 
     def test_a_scene_line_never_assigned_to_any_shot_is_an_error(self):
         written = {"scene_id": "sc01", **scene(dialogue=[{"speaker": "Kai", "line": "It holds."}])}
@@ -724,6 +781,49 @@ class TestStoryboardAsksForMoreShotsUpFrontOnATenScene(unittest.TestCase):
         sp.generate_shots_for_scene(written, ANCHOR, None, KNOWLEDGE, self.lessons)
         storyboard_task = client.requests[0][-1]["content"]
         self.assertIn("1 to 3 shots", storyboard_task)
+
+
+class TestStoryboardBatchesWhenDialogueNeedsMoreShotsThanOneCallCarries(unittest.TestCase):
+    """Muse comparative review (PRIMERJAVA-MUSE-SCENARIJ.md): MAX_SHOTS_PER_SCENE=3
+    rejected a real Ten scene outright (8-9 shots), the kind of setup/payoff-heavy
+    climax a real screenplay needs -- a scene is not always a 1-3 shot sketch.
+    _storyboard now asks ekonte in several MAX_SHOTS_PER_SCENE-capped batches, one
+    scene line of dialogue at a time as the floor for how many shots are needed,
+    instead of rejecting the scene."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.lessons = os.path.join(self.tmp.name, "lessons.jsonl")
+
+    def use(self, *replies):
+        client = FakeClient(*replies)
+        patcher = mock.patch("llm_client.get_client", return_value=client)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return client
+
+    def test_five_dialogue_lines_produce_two_batches_and_five_shots_no_duplicates(self):
+        dialogue = [{"speaker": "Kai", "line": f"Line {i}"} for i in range(1, 6)]
+        written = {"scene_id": "sc01", **scene(function="Ten", dialogue=dialogue)}
+        batch1 = {"shots": [board(dialogue=[dialogue[0]]), board(dialogue=[dialogue[1]]),
+                             board(dialogue=[dialogue[2]])]}
+        batch2 = {"shots": [board(dialogue=[dialogue[3]]), board(dialogue=[dialogue[4]])]}
+        client = self.use(batch1, batch2, *([camera(), slots()] * 5))
+
+        shots = sp.generate_shots_for_scene(written, ANCHOR, None, KNOWLEDGE, self.lessons)
+
+        self.assertEqual(len(shots), 5)
+        all_lines = [d["line"] for s in shots for d in s["dialogue"]]
+        self.assertEqual(sorted(all_lines), [f"Line {i}" for i in range(1, 6)])
+        self.assertEqual(len(client.requests), 12)  # 2 ekonte batches + 5x(camera+slots)
+
+    def test_short_scene_still_makes_exactly_one_storyboard_call(self):
+        written = {"scene_id": "sc01", **scene(function="Ki")}
+        client = self.use({"shots": [board()]}, camera(), slots())
+        shots = sp.generate_shots_for_scene(written, ANCHOR, None, KNOWLEDGE, self.lessons)
+        self.assertEqual(len(shots), 1)
+        self.assertEqual(len(client.requests), 3)  # 1 ekonte + camera + slots
 
 
 class TestCameraStagePaletteRuleAlsoExcludesRevealColors(unittest.TestCase):
