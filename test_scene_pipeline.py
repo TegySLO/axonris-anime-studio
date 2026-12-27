@@ -1003,3 +1003,32 @@ class TestProvidersUsedReportsTheRealModelNotAHardcodedLiteral(unittest.TestCase
         with mock.patch("llm_client.get_model", return_value="gpt-4.1-custom"):
             episode = sp.generate_full_episode("A smith wakes.", ANCHOR, 1, KNOWLEDGE, self.lessons)
         self.assertEqual(episode["providers_used"], ["gpt-4.1-custom"])
+
+
+class TestEkonteDialoguePreservesEmotion(unittest.TestCase):
+    """Muse review (MUSE-REVIEW-REQUEST-2026-12-27.md / sc00_FINAL review, synced
+    2026-12-27): Showrunner and Ekonte both only asked for {"speaker","line"} and
+    Ekonte's shot_dialogues rebuild discarded any extra key even if the LLM
+    supplied one -- so a real pipeline run could never produce a tts_generated
+    scene that passes pipeline.py's own validate_emotion_present preflight check."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.lessons = os.path.join(self.tmp.name, "lessons.jsonl")
+
+    def use(self, *replies):
+        client = FakeClient(*replies)
+        patcher = mock.patch("llm_client.get_client", return_value=client)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return client
+
+    def test_emotion_supplied_by_the_llm_survives_into_the_shot(self):
+        dialogue = [{"speaker": "Kai", "line": "It holds.", "emotion": "quiet relief, barely audible"}]
+        written = {"scene_id": "sc01", **scene(function="Ki", dialogue=dialogue)}
+        self.use({"shots": [board(dialogue=dialogue)]}, camera(), slots())
+
+        shots = sp.generate_shots_for_scene(written, ANCHOR, None, KNOWLEDGE, self.lessons)
+
+        self.assertEqual(shots[0]["dialogue"][0]["emotion"], "quiet relief, barely audible")

@@ -220,11 +220,13 @@ Return:
   "location": "where, and time of day",
   "is_avant": false,
   "scenario": "the written scene",
-  "dialogue": [{{"speaker": "name", "line": "spoken line"}}],
+  "dialogue": [{{"speaker": "name", "line": "spoken line", "emotion": "how it's delivered"}}],
   "open_questions": ["question for the author"]
 }}]}}
 "scenario" is the full written scene, not a summary: 80-150 words, present tense, beat by beat, only what is seen
-and heard. "dialogue" and "open_questions" may be empty lists."""
+and heard. "dialogue" and "open_questions" may be empty lists. Every "dialogue" entry needs a real, specific
+"emotion" delivery note (not a single generic word like "happy") -- a scene whose voice is later generated
+cannot be voiced without one."""
 
     def check(data):
         scenes = _object_list(data, "scenes")
@@ -380,7 +382,7 @@ Return:
   "end_frame": "what the last frame shows: pose and composition",
   "anchor_subject_visible": true,
   "pre_reveal": false,
-  "dialogue": [{{"speaker": "name", "line": "spoken line"}}]
+  "dialogue": [{{"speaker": "name", "line": "spoken line", "emotion": "how it's delivered"}}]
 }}]}}
 "anchor_subject_visible" is false only when nothing described in the Visual Anchor is in the shot.
 "pre_reveal" is true only when the scene itself shows the character GAINING some signature equipment or
@@ -389,7 +391,9 @@ always false; most scenes are entirely before or entirely after the gain, which 
 breakdown already handles.
 "dialogue" assigns each shot's spoken lines from DIALOGUE LEFT TO PLACE only, copied word for word -- never
 split, never duplicated, never invented, never paraphrased, never a line from the "already written" list
-above. A shot with no speech gets an empty list."""
+above. A shot with no speech gets an empty list. Carry over "emotion" from DIALOGUE LEFT TO PLACE verbatim
+if it has one; a line with no "emotion" there still needs a real, specific delivery note here (not a
+single generic word), since a tts_generated scene cannot be voiced without one."""
 
     def check(data):
         shots = _object_list(data, "shots")
@@ -414,7 +418,11 @@ above. A shot with no speech gets an empty list."""
                     for d in raw_dialogue)):
                 errors.append(f"shot {i}: every 'dialogue' entry needs a 'speaker' and a 'line'")
                 raw_dialogue = []
-            shot_dialogues.append([{"speaker": _text(d["speaker"]), "line": _text(d["line"])} for d in raw_dialogue])
+            shot_dialogues.append([
+                {"speaker": _text(d["speaker"]), "line": _text(d["line"]),
+                 **({"emotion": _text(d["emotion"])} if _is_filled(d.get("emotion")) else {})}
+                for d in raw_dialogue
+            ])
         # What's said must match what's shown: every assigned line must
         # actually be one of this batch's remaining lines, never invented
         # and never one already placed in an earlier batch.
