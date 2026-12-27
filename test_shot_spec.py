@@ -191,6 +191,44 @@ class TestCheckPacingRhythm(unittest.TestCase):
         self.assertEqual(shot_spec.check_pacing_rhythm(shots), [])
 
 
+class TestCheckUniformShotDuration(unittest.TestCase):
+    """2026-12-27 (Muse 'zadnji krog' review, P0-3): check_pacing_rhythm only
+    fires at 4+ LONG shots in a row -- a short scene (2-3 shots, any
+    duration) that is a perfect metronome (every shot the exact same
+    length, the real 3x4.0s defect Muse found in generic_example_scene_REAL)
+    passes with ready_to_generate: true and zero warnings. This is a
+    separate signal from "too many long shots in a row" and needs its own
+    check, scoped per scene (scene_id), not per whole shot list."""
+
+    def test_two_shots_in_one_scene_with_identical_duration_is_flagged(self):
+        shots = [
+            _valid_shot(shot_id="sc01_sh01", scene_id="sc01", duration_sec=4.0),
+            _valid_shot(shot_id="sc01_sh02", scene_id="sc01", duration_sec=4.0),
+        ]
+        warnings = shot_spec.check_uniform_shot_duration(shots)
+        self.assertEqual(len(warnings), 1)
+        self.assertIn("sc01", warnings[0])
+
+    def test_three_shots_in_one_scene_with_varied_duration_is_not_flagged(self):
+        shots = [
+            _valid_shot(shot_id="sc01_sh01", scene_id="sc01", duration_sec=3.5),
+            _valid_shot(shot_id="sc01_sh02", scene_id="sc01", duration_sec=5.0),
+            _valid_shot(shot_id="sc01_sh03", scene_id="sc01", duration_sec=2.5),
+        ]
+        self.assertEqual(shot_spec.check_uniform_shot_duration(shots), [])
+
+    def test_a_single_shot_scene_is_not_flagged(self):
+        shots = [_valid_shot(shot_id="sc01_sh01", scene_id="sc01", duration_sec=4.0)]
+        self.assertEqual(shot_spec.check_uniform_shot_duration(shots), [])
+
+    def test_identical_duration_across_different_scenes_is_not_flagged(self):
+        shots = [
+            _valid_shot(shot_id="sc01_sh01", scene_id="sc01", duration_sec=4.0),
+            _valid_shot(shot_id="sc02_sh01", scene_id="sc02", duration_sec=4.0),
+        ]
+        self.assertEqual(shot_spec.check_uniform_shot_duration(shots), [])
+
+
 class TestDefaultRenderTier(unittest.TestCase):
     # G-1248: short sensory inserts/pillow shots cost real Higgsfield
     # credits for zero benefit -- route them to the free parallax tier

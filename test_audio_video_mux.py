@@ -117,10 +117,79 @@ class TestMuxAppliesLoudnormAndDurationCheck(unittest.TestCase):
         self.assertAlmostEqual(result["duration_mismatch_sec"], 1.67, places=1)
 
     @patch("audio_video_mux.subprocess.run")
+    def test_video_duration_given_pads_the_audio_so_it_never_ships_short(self, mock_run):
+        # Muse 'zadnji krog' review P0-2: reporting duration_mismatch_sec was
+        # not enough -- "nothing blocks, trims, pads, or fails" -- the sc00
+        # defect (audio ends 1.69s early) would still ship. apad pads the
+        # mixed track with silence up to the real video length, which is the
+        # one of {fail-closed, auto-pad} that still produces a usable file.
+        mock_run.return_value = MagicMock(returncode=0, stderr="")
+        audio_video_mux.mux_dialogue_audio(
+            "s.mp4", [{"path": "a.wav", "onset_sec": 0.0}], "out.mp4",
+            video_duration_sec=16.17, audio_duration_sec=14.5,
+        )
+        cmd = mock_run.call_args[0][0]
+        filter_complex = cmd[cmd.index("-filter_complex") + 1]
+        self.assertIn("apad=whole_dur=16.17", filter_complex)
+
+    @patch("audio_video_mux.subprocess.run")
+    def test_no_video_duration_given_does_not_pad(self, mock_run):
+        mock_run.return_value = MagicMock(returncode=0, stderr="")
+        audio_video_mux.mux_dialogue_audio(
+            "s.mp4", [{"path": "a.wav", "onset_sec": 0.0}], "out.mp4"
+        )
+        cmd = mock_run.call_args[0][0]
+        filter_complex = cmd[cmd.index("-filter_complex") + 1]
+        self.assertNotIn("apad", filter_complex)
+
+    @patch("audio_video_mux.subprocess.run")
     def test_durations_within_tolerance_report_no_mismatch(self, mock_run):
         mock_run.return_value = MagicMock(returncode=0, stderr="")
         result = audio_video_mux.mux_dialogue_audio(
             "s.mp4", [{"path": "a.wav", "onset_sec": 0.0}], "out.mp4",
             video_duration_sec=16.0, audio_duration_sec=15.8,
         )
+        self.assertNotIn("duration_mismatch_sec", result)
+
+
+class TestAssembleScene(unittest.TestCase):
+    """2026-12-27 (Muse 'zadnji krog' review, P0-2: 'mux_dialogue_audio
+    still has no caller anywhere in the repo ... the island pattern
+    persists'). assemble_scene is that caller: it measures both real
+    durations via ffprobe itself, so a real assembly script has one
+    function to call instead of a manual ffprobe step nobody wrote."""
+
+    @patch("audio_video_mux.subprocess.run")
+    def test_ffprobes_video_and_audio_then_muxes_with_both_durations(self, mock_run):
+        def fake_run(cmd, **kwargs):
+            if cmd[0] == "ffprobe" and "s.mp4" in cmd:
+                return MagicMock(returncode=0, stderr="", stdout="16.17\n")
+            if cmd[0] == "ffprobe" and "a.wav" in cmd:
+                return MagicMock(returncode=0, stderr="", stdout="14.5\n")
+            return MagicMock(returncode=0, stderr="")  # the ffmpeg mux call itself
+
+        mock_run.side_effect = fake_run
+
+        result = audio_video_mux.assemble_scene(
+            "s.mp4", [{"path": "a.wav", "onset_sec": 0.0}], "out.mp4"
+        )
+
+        self.assertTrue(result["ok"])
+        self.assertAlmostEqual(result["duration_mismatch_sec"], 1.67, places=1)
+        mux_call = next(c for c in mock_run.call_args_list if c.args[0][0] == "ffmpeg")
+        filter_complex = mux_call.args[0][mux_call.args[0].index("-filter_complex") + 1]
+        self.assertIn("apad=whole_dur=16.17", filter_complex)
+
+    @patch("audio_video_mux.subprocess.run")
+    def test_no_audio_clips_only_ffprobes_the_video(self, mock_run):
+        def fake_run(cmd, **kwargs):
+            if cmd[0] == "ffprobe":
+                return MagicMock(returncode=0, stderr="", stdout="10.0\n")
+            return MagicMock(returncode=0, stderr="")
+
+        mock_run.side_effect = fake_run
+
+        result = audio_video_mux.assemble_scene("s.mp4", [], "out.mp4")
+
+        self.assertTrue(result["ok"])
         self.assertNotIn("duration_mismatch_sec", result)

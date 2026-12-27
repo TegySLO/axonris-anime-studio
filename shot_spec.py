@@ -231,6 +231,29 @@ def check_pacing_rhythm(shots: list[dict]) -> list[str]:
     return []
 
 
+def check_uniform_shot_duration(shots: list[dict]) -> list[str]:
+    """2026-12-27 (Muse 'zadnji krog' review, P0-3): check_pacing_rhythm only
+    fires at 4+ long shots in a row, so a short scene whose every shot is
+    the exact same duration (the real 3x4.0s metronome Muse found) passes
+    silently. Scoped per scene_id -- two different scenes that happen to
+    agree on one shot's length each is not a metronome."""
+    by_scene: dict[str, list[float]] = {}
+    for shot in shots:
+        scene_id = shot.get("scene_id")
+        if not scene_id:
+            continue
+        by_scene.setdefault(scene_id, []).append(shot.get("duration_sec") or 0)
+
+    warnings = []
+    for scene_id, durations in by_scene.items():
+        if len(durations) >= 2 and len(set(durations)) == 1:
+            warnings.append(
+                f"scene '{scene_id}': all {len(durations)} shots are exactly {durations[0]}s -- "
+                "a perfect metronome reads as an AI default, not a directed cut"
+            )
+    return warnings
+
+
 _YOIN_HOLD_RATIO = 3.0
 
 

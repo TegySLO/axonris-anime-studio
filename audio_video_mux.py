@@ -41,6 +41,13 @@ def mux_dialogue_audio(video_path: str, audio_clips: list[dict], output_path: st
     for clip in audio_clips:
         cmd += ["-i", clip["path"]]
 
+    # Muse 'zadnji krog' review P0-2: a reported duration_mismatch_sec still
+    # shipped the sc00 defect (audio ends early) unfixed. Of {fail-closed,
+    # auto-pad}, auto-pad is chosen here -- the video is the generated
+    # visual (never trimmed), so silence is padded onto the audio up to the
+    # real video length instead.
+    pad_stage = f",apad=whole_dur={video_duration_sec}" if video_duration_sec is not None else ""
+
     if audio_clips:
         delayed = []
         for i, clip in enumerate(audio_clips, start=1):
@@ -50,9 +57,9 @@ def mux_dialogue_audio(video_path: str, audio_clips: list[dict], output_path: st
             mix_inputs = "".join(f"[a{i}]" for i in range(1, len(audio_clips) + 1))
             filter_complex = (";".join(delayed) +
                                f";{mix_inputs}amix=inputs={len(audio_clips)}:dropout_transition=0,"
-                               f"{_LOUDNORM}[aout]")
+                               f"{_LOUDNORM}{pad_stage}[aout]")
         else:
-            filter_complex = f"{delayed[0]},{_LOUDNORM}[aout]"
+            filter_complex = f"{delayed[0]},{_LOUDNORM}{pad_stage}[aout]"
         audio_map = "[aout]"
         cmd += ["-filter_complex", filter_complex, "-map", "0:v", "-map", audio_map]
     else:
@@ -69,3 +76,34 @@ def mux_dialogue_audio(video_path: str, audio_clips: list[dict], output_path: st
         if gap > _DURATION_TOLERANCE_SEC:
             out["duration_mismatch_sec"] = gap
     return out
+
+
+def measure_duration_sec(path: str) -> float:
+    """ffprobe wrapper -- assemble_scene's own measurement step, so a real
+    caller never has to duplicate it (Muse, 2026-12-27: mux_dialogue_audio
+    had zero callers in the repo; this is why -- nothing measured the
+    durations it needs)."""
+    cmd = ["ffprobe", "-v", "error", "-show_entries", "format=duration",
+           "-of", "default=noprint_wrappers=1:nokey=1", path]
+    result = subprocess.run(cmd, capture_output=True, text=True, creationflags=_NO_WINDOW)
+    return float(result.stdout.strip())
+
+
+def assemble_scene(video_path: str, audio_clips: list[dict], output_path: str) -> dict:
+    """The real, self-contained entry point for combining a rendered scene
+    clip with its dialogue audio: measures both durations itself (video
+    always; the longest audio clip's own end time, onset + its own
+    duration, only when there is dialogue) and passes them into
+    mux_dialogue_audio so the duration-mismatch check and auto-pad fix
+    always run, not only when a caller remembers to measure first."""
+    video_duration_sec = measure_duration_sec(video_path)
+    audio_duration_sec = None
+    if audio_clips:
+        audio_duration_sec = max(
+            clip.get("onset_sec", 0.0) + measure_duration_sec(clip["path"])
+            for clip in audio_clips
+        )
+    return mux_dialogue_audio(
+        video_path, audio_clips, output_path,
+        video_duration_sec=video_duration_sec, audio_duration_sec=audio_duration_sec,
+    )

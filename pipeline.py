@@ -107,6 +107,7 @@ def preflight_check_shot_list(
         "scene_errors": scene_errors,
         "pacing_warnings": (
             shot_spec.check_pacing_rhythm(shots)
+            + shot_spec.check_uniform_shot_duration(shots)
             + shot_spec.check_minimum_cuts_for_climax(scenes or [], shots)
             + character_voice_assignment.check_shot_speaker_complexity(shots)
         ),

@@ -383,10 +383,11 @@ class TestShotsForScene(PipelineTestCase):
 class TestFullEpisode(PipelineTestCase):
     def test_two_scenes_end_to_end(self):
         client = self.use(
-            {"scenes": [scene("Ten", dialogue=[{"speaker": "Kai", "line": "Again."}]),
+            {"scenes": [scene("Ten", dialogue=[{"speaker": "Kai", "line": "Again.", "emotion": "grim resolve"}]),
                         scene(open_questions=["Who lit the forge?"])]},
-            {"shots": [board(), board(action="strikes", dialogue=[{"speaker": "Kai", "line": "Again."}])]},
-            camera(), slots(), camera(continuity_mode="MATCH_ON_ACTION", shot_size="close-up"), slots(),
+            {"shots": [board(), board(action="strikes",
+                                       dialogue=[{"speaker": "Kai", "line": "Again.", "emotion": "grim resolve"}])]},
+            camera(), slots(), camera(duration_sec=2.5, continuity_mode="MATCH_ON_ACTION", shot_size="close-up"), slots(),
             {"shots": [board(action="motionless, waiting by the cold anvil")]},
             camera(render_tier="PARALLAX_FREE"), slots())
         episode = self.episode(2)
@@ -403,7 +404,7 @@ class TestFullEpisode(PipelineTestCase):
         for shot in episode["shots"]:
             self.assertIn(shot["prompt"], text)
         for expected in ("all automatic checks passed", "Kai lifts the hammer", '**Kai:** "Again."',
-                         "Who lit the forge?", "roughly 20 credits", "4 s as free parallax"):
+                         "Who lit the forge?", "roughly 16.25 credits", "4 s as free parallax"):
             self.assertIn(expected, text)
         with open(path[:-3] + ".json", encoding="utf-8") as f:
             self.assertEqual(json.load(f), episode)
@@ -429,7 +430,7 @@ class TestFullEpisode(PipelineTestCase):
                         scene("Ten", location="narrow muddy medieval slum alley")]},
             {"shots": [board()]}, camera(), slots(),
             {"shots": [board(action="motionless, waiting in the mud"),
-                       board(action="kneels by the cold ashes")]}, camera(), slots(), camera(), slots())
+                       board(action="kneels by the cold ashes")]}, camera(), slots(), camera(duration_sec=2.5), slots())
         episode = sp.generate_full_episode(_DEATH_PREMISE, ANCHOR, 2, KNOWLEDGE, self.lessons)
         self.assertEqual(episode["preflight"]["avant_errors"], [])
         self.assertTrue(episode["ready_to_generate"])
@@ -763,15 +764,16 @@ class TestShotLevelDialogue(unittest.TestCase):
         return client
 
     def test_each_scene_line_reaches_exactly_the_shot_that_claims_it(self):
-        written = {"scene_id": "sc01", **scene(dialogue=[{"speaker": "Kai", "line": "It holds."}])}
-        self.use({"shots": [board(dialogue=[{"speaker": "Kai", "line": "It holds."}])]}, camera(), slots())
+        line = {"speaker": "Kai", "line": "It holds.", "emotion": "quiet relief"}
+        written = {"scene_id": "sc01", **scene(dialogue=[line])}
+        self.use({"shots": [board(dialogue=[line])]}, camera(), slots())
         shots = sp.generate_shots_for_scene(written, ANCHOR, None, KNOWLEDGE, self.lessons)
-        self.assertEqual(shots[0]["dialogue"], [{"speaker": "Kai", "line": "It holds."}])
+        self.assertEqual(shots[0]["dialogue"], [line])
         self.assertEqual(shots[0]["errors"], [])
 
     def test_a_shot_inventing_a_line_not_in_the_scene_is_an_error(self):
         written = {"scene_id": "sc01", **scene(dialogue=[])}
-        bad = {"shots": [board(dialogue=[{"speaker": "Kai", "line": "Made up."}])]}
+        bad = {"shots": [board(dialogue=[{"speaker": "Kai", "line": "Made up.", "emotion": "defiant"}])]}
         self.use(bad, bad)
         with self.assertRaises(sp.LLMOutputError) as ctx:
             sp.generate_shots_for_scene(written, ANCHOR, None, KNOWLEDGE, self.lessons)
@@ -841,7 +843,7 @@ class TestStoryboardBatchesWhenDialogueNeedsMoreShotsThanOneCallCarries(unittest
         return client
 
     def test_five_dialogue_lines_produce_two_batches_and_five_shots_no_duplicates(self):
-        dialogue = [{"speaker": "Kai", "line": f"Line {i}"} for i in range(1, 6)]
+        dialogue = [{"speaker": "Kai", "line": f"Line {i}", "emotion": "steady"} for i in range(1, 6)]
         written = {"scene_id": "sc01", **scene(function="Ten", dialogue=dialogue)}
         batch1 = {"shots": [board(dialogue=[dialogue[0]]), board(dialogue=[dialogue[1]]),
                              board(dialogue=[dialogue[2]])]}
@@ -1032,3 +1034,68 @@ class TestEkonteDialoguePreservesEmotion(unittest.TestCase):
         shots = sp.generate_shots_for_scene(written, ANCHOR, None, KNOWLEDGE, self.lessons)
 
         self.assertEqual(shots[0]["dialogue"][0]["emotion"], "quiet relief, barely audible")
+
+    def test_on_screen_text_channel_survives_into_the_shot(self):
+        # Muse P0: character_voice_assignment.resolve_dialogue_voices already
+        # understands channel == "on_screen_text" (a terminal/UI line that is
+        # never spoken, so it needs no registered voice) -- but Ekonte's
+        # rebuild discarded any key besides speaker/line/emotion, so that
+        # branch was unreachable from a real pipeline run.
+        dialogue = [{"speaker": "terminal", "line": "BUILD FAILED", "emotion": "flat system text",
+                     "channel": "on_screen_text"}]
+        written = {"scene_id": "sc01", **scene(function="Ki", dialogue=dialogue)}
+        self.use({"shots": [board(dialogue=dialogue)]}, camera(), slots())
+
+        shots = sp.generate_shots_for_scene(written, ANCHOR, None, KNOWLEDGE, self.lessons)
+
+        self.assertEqual(shots[0]["dialogue"][0]["channel"], "on_screen_text")
+
+
+class TestEmotionIsRequiredNotJustCarried(unittest.TestCase):
+    """2026-12-27 (Muse 'zadnji krog' review, P0-1): the prior fix made emotion
+    survive the Ekonte rebuild IF the LLM supplied one, but neither check()
+    (Showrunner or Ekonte) actually required it -- so a model that omits
+    emotion for every attempt still produces a usable scene/shot, and the gap
+    reappears downstream exactly as before. Both check()s' prompt text already
+    tells the model emotion is mandatory for every dialogue line; the
+    validation must match that instruction."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.lessons = os.path.join(self.tmp.name, "lessons.jsonl")
+
+    def use(self, *replies):
+        client = FakeClient(*replies)
+        patcher = mock.patch("llm_client.get_client", return_value=client)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return client
+
+    def test_ready_to_generate_is_false_when_every_shot_in_a_scene_has_the_same_duration(self):
+        # Muse P0-3: preflight["ok"] stays True (pacing is advisory, see
+        # test_pacing_warnings_do_not_affect_ok_but_are_reported) but the
+        # credit-gating flag must not green-light a perfect metronome.
+        self.use({"scenes": [scene()]}, {"shots": [board(), board(action="turns away")]},
+                  camera(duration_sec=4.0), slots(), camera(duration_sec=4.0), slots())
+        episode = sp.generate_full_episode("A smith forges a blade.", ANCHOR, 1, KNOWLEDGE, self.lessons)
+        self.assertTrue(episode["preflight"]["ok"])
+        self.assertTrue(episode["preflight"]["pacing_warnings"])
+        self.assertFalse(episode["ready_to_generate"])
+
+    def test_showrunner_rejects_dialogue_with_no_emotion_after_retry(self):
+        no_emotion = [{"speaker": "Kai", "line": "It holds."}]
+        reply = {"scenes": [scene(function="Ki", dialogue=no_emotion)]}
+        self.use(reply, reply)  # same bad answer both attempts -> no valid value
+
+        with self.assertRaises(sp.LLMOutputError):
+            sp.generate_scene_breakdown("Kai forges a blade.", ANCHOR, 1, KNOWLEDGE, self.lessons)
+
+    def test_ekonte_rejects_shot_dialogue_with_no_emotion_after_retry(self):
+        dialogue = [{"speaker": "Kai", "line": "It holds."}]
+        written = {"scene_id": "sc01", **scene(function="Ki", dialogue=dialogue)}
+        reply = {"shots": [board(dialogue=dialogue)]}
+        self.use(reply, reply)
+
+        with self.assertRaises(sp.LLMOutputError):
+            sp.generate_shots_for_scene(written, ANCHOR, None, KNOWLEDGE, self.lessons)

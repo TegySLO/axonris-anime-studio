@@ -247,6 +247,8 @@ cannot be voiced without one."""
                     isinstance(d, dict) and _is_filled(d.get("speaker")) and _is_filled(d.get("line"))
                     for d in dialogue)):
                 errors.append(f"{label}: every 'dialogue' entry needs a 'speaker' and a 'line'")
+            elif not all(_is_filled(d.get("emotion")) for d in dialogue):
+                errors.append(f"{label}: every 'dialogue' entry needs a real, specific 'emotion' delivery note")
             words = len(_text(scene.get("scenario")).split())
             warnings = []
             if words < MIN_SCENARIO_WORDS:
@@ -389,6 +391,9 @@ Return:
 power that the Visual Anchor already describes (so this shot happens before that moment) -- almost
 always false; most scenes are entirely before or entirely after the gain, which is_avant/the scene
 breakdown already handles.
+A dialogue entry only needs "channel": "on_screen_text" when its "speaker" is not a character who speaks
+out loud -- a terminal, a sign, a caption, text on a screen. Carry that key over verbatim from DIALOGUE LEFT
+TO PLACE if it is already there; never add it to a line a character actually says.
 "dialogue" assigns each shot's spoken lines from DIALOGUE LEFT TO PLACE only, copied word for word -- never
 split, never duplicated, never invented, never paraphrased, never a line from the "already written" list
 above. A shot with no speech gets an empty list. Carry over "emotion" from DIALOGUE LEFT TO PLACE verbatim
@@ -418,9 +423,12 @@ single generic word), since a tts_generated scene cannot be voiced without one."
                     for d in raw_dialogue)):
                 errors.append(f"shot {i}: every 'dialogue' entry needs a 'speaker' and a 'line'")
                 raw_dialogue = []
+            elif not all(_is_filled(d.get("emotion")) for d in raw_dialogue):
+                errors.append(f"shot {i}: every 'dialogue' entry needs a real, specific 'emotion' delivery note")
             shot_dialogues.append([
                 {"speaker": _text(d["speaker"]), "line": _text(d["line"]),
-                 **({"emotion": _text(d["emotion"])} if _is_filled(d.get("emotion")) else {})}
+                 **({"emotion": _text(d["emotion"])} if _is_filled(d.get("emotion")) else {}),
+                 **({"channel": _text(d["channel"])} if _is_filled(d.get("channel")) else {})}
                 for d in raw_dialogue
             ])
         # What's said must match what's shown: every assigned line must
@@ -592,7 +600,7 @@ Ends on: {board['end_frame']}
 
 Return one flat object with exactly these keys:
 {{
-  "duration_sec": 4.0,
+  "duration_sec": "2 to 5, a real number picked for THIS shot's own pacing need -- never reuse the same value for every shot in a scene",
   "render_tier": "one of the values below",
   "continuity_mode": "one of the values below",
   "shot_role": "one of the values below",
@@ -890,7 +898,10 @@ def generate_full_episode(premise: str, visual_anchor: str, num_scenes: int, kno
         "shots": shots,
         "scene_errors": scene_errors,
         "preflight": preflight,
-        "ready_to_generate": bool(shots) and preflight["ok"] and not scene_errors and all(s["valid"] for s in shots),
+        "ready_to_generate": (
+            bool(shots) and preflight["ok"] and not scene_errors and all(s["valid"] for s in shots)
+            and not preflight["pacing_warnings"]
+        ),
         "providers_used": [llm_client.get_model()],
         "world_physics_doc_used": os.path.isfile(os.path.join(knowledge_dir, persona_prompt.WORLD_PHYSICS_DOC)),
     }
