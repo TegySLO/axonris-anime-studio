@@ -323,7 +323,7 @@ class TestShotsForScene(PipelineTestCase):
         # shot -- every real shot silently defaulted to PRIMARY_ACTION
         # forever, which made check_pacing_rhythm's Anti-Monotony Gate
         # impossible to ever satisfy on a real episode (found via a director
-        # review of sample_output/axonris_full_v2.json: all 6 shots came
+        # review of a real generated sample: all 6 shots came
         # back PRIMARY_ACTION-equivalent and the gate tripped).
         self.use({"shots": [board()]}, camera(shot_role="INSERT_MACRO", duration_sec=2.0), slots())
         shot, = self.shots()
@@ -552,7 +552,7 @@ class TestCheckCameraFreeTierCostAwareness(unittest.TestCase):
         self.assertFalse(any("could use the free" in n for n in notes))
 
     def test_no_note_when_the_action_has_real_motion(self):
-        shot = self._shot("INSERT_MACRO", 1.5, "HIGGSFIELD_SAKUGA_1080P", action="Axonris raises his hand.")
+        shot = self._shot("INSERT_MACRO", 1.5, "HIGGSFIELD_SAKUGA_1080P", action="Kai raises his hand.")
         _errors, notes = sp._check_camera(shot, None)
         self.assertFalse(any("could use the free" in n for n in notes))
 
