@@ -4,6 +4,7 @@
 # Higgsfield credits (Blaz: "samo 100 creditsov, zelo malo").
 import re
 
+import minor_safety_check
 import settei
 import shot_spec
 
@@ -91,4 +92,5 @@ def preflight_check_shot_list(
             shot_spec.check_pacing_rhythm(shots)
             + shot_spec.check_minimum_cuts_for_climax(scenes or [], shots)
         ),
+        "minor_safety_warnings": minor_safety_check.scan_shots_for_minor_safety_risk(shots)["flagged_shot_ids"],
     }

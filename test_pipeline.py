@@ -192,3 +192,37 @@ class TestMinimumCutsForClimaxWiredIntoPreflight(unittest.TestCase):
         shot = dict(_VALID_SHOT, shot_id="sc02_sh01", scene_id="sc02")
         report = pipeline.preflight_check_shot_list(_VALID_ANCHOR, [shot])
         self.assertEqual(report["pacing_warnings"], [])
+
+
+class TestMinorSafetyScanWiredIntoPreflight(unittest.TestCase):
+    """minor_safety_check.py was written and tested but never actually
+    called from preflight -- exactly the "dead code presented as live"
+    pattern both comparative reviews warned about. Advisory, like the
+    other warning lists: never flips `ok` to False, since the real
+    decision (publish or not) stays a human sign-off, not an automated gate."""
+
+    def test_a_shot_combining_a_minor_term_and_a_graphic_term_is_reported(self):
+        prompt = (
+            "[CAMERA & LENS] close-up, 35mm\n"
+            "[SUBJECT & SCREEN AXIS] subject left, facing right. "
+            "twelve-year-old boy stares at the blood-soaked ground\n"
+            "[SINGLE ACTION TRAJECTORY] boy flinches back\n"
+            "[SECONDARY PHYSICS] dust settles\n"
+            "[LIGHTING & PALETTE] dim grey light\n"
+            "[ENVIRONMENT LOCK] a quiet stone chamber\n"
+            "[STABILITY CONSTRAINTS] clean linework, no text/UI"
+        )
+        shot = dict(_VALID_SHOT, shot_id="S01", prompt=prompt)
+        report = pipeline.preflight_check_shot_list(_VALID_ANCHOR, [shot])
+        self.assertTrue(report["ok"])
+        self.assertEqual(report["minor_safety_warnings"], ["S01"])
+
+    def test_a_shot_with_neither_term_adds_no_warning(self):
+        shot = dict(_VALID_SHOT, shot_id="S01", prompt="boy lifts his hand calmly")
+        report = pipeline.preflight_check_shot_list(_VALID_ANCHOR, [shot])
+        self.assertEqual(report["minor_safety_warnings"], [])
+
+    def test_a_shot_with_no_prompt_key_does_not_crash_and_adds_no_warning(self):
+        shot = dict(_VALID_SHOT, shot_id="S01")
+        report = pipeline.preflight_check_shot_list(_VALID_ANCHOR, [shot])
+        self.assertEqual(report["minor_safety_warnings"], [])
