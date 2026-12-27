@@ -1,0 +1,80 @@
+{
+  "premise": "An old lighthouse keeper lights the lamp during a storm before the last ship comes in.",
+  "visual_anchor": "Elderly lighthouse keeper in his seventies, weathered #4a3b2a sun-worn skin, a thick white beard tied loosely at the chin, deep laugh-lines around calm grey eyes, wears a heavily patched #2c3e50 oilskin coat with a torn hem over a frayed #6b5844 wool sweater and scuffed #3b332e leather boots, carries a dented #c9a86a brass lantern worn smooth from decades of handling, a coil of #8a7050 rope slung over one shoulder, walks with a slight stoop from years of climbing the spiral stairs, crisp dark anime linework, heavy shadow, muted storm-grey palette throughout.",
+  "scenes": [
+    {
+      "scene_id": "scXX",
+      "title": "The Last Light",
+      "function": "Ki",
+      "is_avant": false,
+      "premise": "An old lighthouse keeper lights the lamp during a storm before the last ship comes in.",
+      "dialogue": [
+        {
+          "speaker": "Keeper",
+          "line": "One more climb in me yet.",
+          "emotion": "tired but resolute, half to himself",
+          "onset_sec": 0.0,
+          "duration_sec": 1.8
+        },
+        {
+          "speaker": "Keeper",
+          "line": "Hold your light, old girl.",
+          "emotion": "fond, worn affection for the lamp",
+          "onset_sec": 1.8,
+          "duration_sec": 2.1
+        }
+      ],
+      "shots": [
+        {
+          "shot_id": "scXX_sh01",
+          "scene_id": "scXX",
+          "is_avant": false,
+          "render_tier": "HIGGSFIELD_SAKUGA_1080P",
+          "continuity_mode": "NEW_SCENE",
+          "shot_role": "PRIMARY_ACTION",
+          "condition": "normal",
+          "screen_axis": {
+            "subject_side": "left",
+            "facing_direction": "right"
+          },
+          "action": "He climbs the spiral stairs, lantern swinging, wind howling through the gaps in the stone.",
+          "start_frame": "Low angle, boots on the bottom stair, lantern light pooling on worn stone.",
+          "end_frame": "He reaches the top landing, silhouetted against the storm-lit window.",
+          "duration_sec": 4,
+          "dialogue": [
+            {
+              "speaker": "Keeper",
+              "line": "One more climb in me yet.",
+              "emotion": "tired but resolute, half to himself"
+            }
+          ]
+        },
+        {
+          "shot_id": "scXX_sh02",
+          "scene_id": "scXX",
+          "is_avant": false,
+          "render_tier": "HIGGSFIELD_SAKUGA_1080P",
+          "continuity_mode": "FRAME_CHAIN_FROM_PREVIOUS",
+          "shot_role": "REACTION_HOLD",
+          "condition": "normal",
+          "screen_axis": {
+            "subject_side": "left",
+            "facing_direction": "right"
+          },
+          "action": "He sets the lantern beside the great lens and gently pats its brass frame.",
+          "start_frame": "He stands before the dark lens, lantern raised.",
+          "end_frame": "The lens catches the lantern's flame and begins to glow, lighting his tired smile.",
+          "duration_sec": 4,
+          "dialogue": [
+            {
+              "speaker": "Keeper",
+              "line": "Hold your light, old girl.",
+              "emotion": "fond, worn affection for the lamp"
+            }
+          ]
+        }
+      ],
+      "dialogue_mode": "tts_generated"
+    }
+  ]
+}
