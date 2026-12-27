@@ -1,0 +1,137 @@
+{
+  "premise": "An old lighthouse keeper lights the lamp during a storm before the last ship comes in.",
+  "visual_anchor": "Elderly lighthouse keeper in his seventies, weathered #4a3b2a sun-worn skin, a thick white beard tied loosely at the chin, deep laugh-lines around calm grey eyes, wears a heavily patched #2c3e50 oilskin coat with a torn hem over a frayed #6b5844 wool sweater and scuffed #3b332e leather boots, carries a dented #c9a86a brass lantern worn smooth from decades of handling, a coil of #8a7050 rope slung over one shoulder, walks with a slight stoop from years of climbing the spiral stairs, crisp dark anime linework, heavy shadow, muted storm-grey palette throughout.",
+  "scenes": [
+    {
+      "scene_id": "sc01",
+      "title": "Crisis at Sea",
+      "function": "Ki",
+      "purpose": "Establishes the setting and introduces the main character's predicament",
+      "location": "Old lighthouse on a stormy night",
+      "is_avant": false,
+      "scenario": "The old lighthouse keeper, weathered and determined, walks through the dimly lit lighthouse, his thick white beard swaying as he makes his way to the lantern. The storm howls outside, lightning illuminating the rough wooden walls. He finally reaches the lantern, which he lifts from the rack and places in his hands, his deep laugh-lines crinkling with effort. He turns the lantern's wick, causing the flame to ignite. The light fills the lighthouse, casting a warm glow over the keeper's weathered face. He steps back, watching as the storm rages on outside, the lighthouse a beacon of hope in the midst of the chaos.",
+      "dialogue": [],
+      "open_questions": [],
+      "warnings": []
+    }
+  ],
+  "shots": [
+    {
+      "shot_id": "sc01_sh01",
+      "scene_id": "sc01",
+      "is_avant": false,
+      "environment_lock": "Old lighthouse on a stormy night",
+      "duration_sec": 4.0,
+      "render_tier": "HIGGSFIELD_SAKUGA_1080P",
+      "continuity_mode": "NEW_SCENE",
+      "shot_role": "PRIMARY_ACTION",
+      "condition": "normal",
+      "color_delta": "",
+      "story_trigger": "",
+      "screen_axis": {
+        "subject_side": "left",
+        "facing_direction": "right"
+      },
+      "axis_reset_neutral_shot": false,
+      "camera": {
+        "shot_size": "MEDIUM",
+        "lens": "50mm, f/1.8",
+        "movement": "static",
+        "lighting": "Key light from the left at 45 degrees"
+      },
+      "action": "The old lighthouse keeper walks through the dimly lit lighthouse, his thick white beard swaying.",
+      "start_frame": "The old lighthouse keeper is at the entrance of the lighthouse, his thick white beard swaying slightly as he walks.",
+      "end_frame": "The old lighthouse keeper reaches the middle of the lighthouse, his thick white beard swaying with more intensity.",
+      "anchor_subject_visible": true,
+      "pre_reveal": false,
+      "dialogue": [],
+      "errors": [],
+      "warnings": [],
+      "prompt": "[CAMERA & LENS] static shot, medium, 50mm, f/1.8\n[SUBJECT & SCREEN AXIS] Subject on screen left, facing right. elderly man walking through the lighthouse, thick white beard swaying slightly. Elderly lighthouse keeper in his seventies, weathered #4a3b2a sun-worn skin, a thick white beard tied loosely at the chin, deep laugh-lines around calm grey eyes, wears a heavily patched #2c3e50 oilskin coat with a torn hem over a frayed #6b5844 wool sweater and scuffed #3b332e leather boots, carries a dented #c9a86a brass lantern worn smooth from decades of handling, a coil of #8a7050 rope slung over one shoulder, walks with a slight stoop from years of climbing the spiral stairs, crisp dark anime linework, heavy shadow, muted storm-grey palette throughout.\n[SINGLE ACTION TRAJECTORY] walks from the entrance to the middle of the lighthouse, beard swaying increasingly\n[SECONDARY PHYSICS] none\n[LIGHTING & PALETTE] key light from the left at 45 degrees, warm glow\n[ENVIRONMENT LOCK] Old lighthouse on a stormy night\n[STABILITY CONSTRAINTS] consistent proportions, clean linework, single continuous shot, no text, no subtitles, no UI",
+      "valid": true
+    },
+    {
+      "shot_id": "sc01_sh02",
+      "scene_id": "sc01",
+      "is_avant": false,
+      "environment_lock": "Old lighthouse on a stormy night",
+      "duration_sec": 4.0,
+      "render_tier": "HIGGSFIELD_SAKUGA_1080P",
+      "continuity_mode": "FRAME_CHAIN_FROM_PREVIOUS",
+      "shot_role": "PRIMARY_ACTION",
+      "condition": "normal",
+      "color_delta": "",
+      "story_trigger": "",
+      "screen_axis": {
+        "subject_side": "left",
+        "facing_direction": "right"
+      },
+      "axis_reset_neutral_shot": false,
+      "camera": {
+        "shot_size": "MEDIUM",
+        "lens": "35mm, f/1.8",
+        "movement": "none",
+        "lighting": "key light from above, #4a3b2a"
+      },
+      "action": "The old lighthouse keeper lifts the lantern from the rack and places it in his hands.",
+      "start_frame": "The old lighthouse keeper reaches the lantern, lifting it from the rack with one hand.",
+      "end_frame": "The old lighthouse keeper holds the lantern in his hands, the flame of the wick visible through the glass.",
+      "anchor_subject_visible": true,
+      "pre_reveal": false,
+      "dialogue": [],
+      "errors": [],
+      "warnings": [],
+      "prompt": "[CAMERA & LENS] Medium shot, 35mm, f/1.8, stationary\n[SUBJECT & SCREEN AXIS] Subject on screen left, facing right. Old lighthouse keeper lifts lantern, centered on screen, facing right. Elderly lighthouse keeper in his seventies, weathered #4a3b2a sun-worn skin, a thick white beard tied loosely at the chin, deep laugh-lines around calm grey eyes, wears a heavily patched #2c3e50 oilskin coat with a torn hem over a frayed #6b5844 wool sweater and scuffed #3b332e leather boots, carries a dented #c9a86a brass lantern worn smooth from decades of handling, a coil of #8a7050 rope slung over one shoulder, walks with a slight stoop from years of climbing the spiral stairs, crisp dark anime linework, heavy shadow, muted storm-grey palette throughout.\n[SINGLE ACTION TRAJECTORY] Keeper lifts lantern from rack to hands, flame visible through glass\n[SECONDARY PHYSICS] None\n[LIGHTING & PALETTE] Key light from above, #4a3b2a\n[ENVIRONMENT LOCK] Old lighthouse on a stormy night\n[STABILITY CONSTRAINTS] Consistent proportions, clean linework, single continuous shot, no text, no subtitles, no UI",
+      "valid": true
+    },
+    {
+      "shot_id": "sc01_sh03",
+      "scene_id": "sc01",
+      "is_avant": false,
+      "environment_lock": "Old lighthouse on a stormy night",
+      "duration_sec": 4.0,
+      "render_tier": "HIGGSFIELD_SAKUGA_1080P",
+      "continuity_mode": "NEW_SCENE",
+      "shot_role": "PRIMARY_ACTION",
+      "condition": "normal",
+      "color_delta": "",
+      "story_trigger": "",
+      "screen_axis": {
+        "subject_side": "left",
+        "facing_direction": "right"
+      },
+      "axis_reset_neutral_shot": false,
+      "camera": {
+        "shot_size": "CLOSE_UP",
+        "lens": "35mm, f/1.8, 50mm depth of field",
+        "movement": "None",
+        "lighting": "Key light from the left, warm #c9a86a"
+      },
+      "action": "He turns the lantern's wick, causing the flame to ignite.",
+      "start_frame": "The old lighthouse keeper holds the lantern, the wick visible but the flame not yet lit.",
+      "end_frame": "The old lighthouse keeper turns the wick, the flame igniting and casting a warm glow.",
+      "anchor_subject_visible": true,
+      "pre_reveal": false,
+      "dialogue": [],
+      "errors": [],
+      "warnings": [],
+      "prompt": "[CAMERA & LENS] Close-up, 35mm, f/1.8, no movement, key light from the left\n[SUBJECT & SCREEN AXIS] Subject on screen left, facing right. Turning the lantern's wick, flame igniting, casting a warm glow. Elderly lighthouse keeper in his seventies, weathered #4a3b2a sun-worn skin, a thick white beard tied loosely at the chin, deep laugh-lines around calm grey eyes, wears a heavily patched #2c3e50 oilskin coat with a torn hem over a frayed #6b5844 wool sweater and scuffed #3b332e leather boots, carries a dented #c9a86a brass lantern worn smooth from decades of handling, a coil of #8a7050 rope slung over one shoulder, walks with a slight stoop from years of climbing the spiral stairs, crisp dark anime linework, heavy shadow, muted storm-grey palette throughout.\n[SINGLE ACTION TRAJECTORY] He turns the lantern's wick, causing the flame to ignite.\n[SECONDARY PHYSICS] None\n[LIGHTING & PALETTE] Key light from the left, warm #c9a86a\n[ENVIRONMENT LOCK] Old lighthouse on a stormy night\n[STABILITY CONSTRAINTS] consistent proportions, clean linework, single continuous shot, no text, no subtitles, no UI",
+      "valid": true
+    }
+  ],
+  "scene_errors": {},
+  "preflight": {
+    "ok": true,
+    "anchor_errors": [],
+    "shot_errors": {},
+    "avant_errors": [],
+    "scene_errors": [],
+    "pacing_warnings": [],
+    "minor_safety_warnings": []
+  },
+  "ready_to_generate": true,
+  "providers_used": [
+    "qwen2.5-coder:7b"
+  ],
+  "world_physics_doc_used": false
+}
