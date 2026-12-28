@@ -75,6 +75,28 @@ class TestPreflightCheckShotList(unittest.TestCase):
         self.assertFalse(report["ok"])
         self.assertTrue(any("missing required slot" in e for e in report["shot_errors"]["S01"]))
 
+    def test_director_prompt_one_shot_sheet_contradiction_is_reported(self):
+        # shot_spec.validate_director_prompt existed and was tested, but
+        # preflight never called it -- the exact same class of gap as the
+        # 7-slot one above. A real self-contradictory prompt (ONE SHOT, no
+        # cuts + a sheet hard-cut instruction) was generated for real
+        # credits before this was caught by eye; this test proves preflight
+        # now catches it first.
+        director_prompt = (
+            "SOUND. A gasp.\n\n"
+            "REFERENCE SHEET. One man at a desk. Hard cut from the sheet "
+            "straight into the shot -- never show the sheet again.\n\n"
+            "4-second clip.\n\nCHARACTERS. Developer.\n\n"
+            "EDITING. ONE SHOT, no cuts. Static locked-off camera.\n\n"
+            "LOOK. Anime.\n\nSHOTS.\n0.0s MEDIUM: He clutches his chest.\n\n"
+            "TALK. Nobody speaks."
+        )
+        shot = dict(_VALID_SHOT, prompt=director_prompt)
+        report = pipeline.preflight_check_shot_list(_VALID_ANCHOR, [shot])
+        self.assertFalse(report["ok"])
+        self.assertTrue(any("ONE SHOT" in e and "sheet" in e
+                             for e in report["shot_errors"]["S01"]))
+
     def test_pacing_warnings_do_not_affect_ok_but_are_reported(self):
         # G-1248 Anti-Monotony Gate: a directorial warning, not a hard
         # error -- it must not flip `ok` to False.

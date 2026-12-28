@@ -382,6 +382,22 @@ def validate_director_prompt(prompt: str, expected_characters: list[str] | None 
     for name in expected_characters or []:
         if name not in prompt:
             errors.append(f"expected character {name!r} does not appear in the prompt")
+
+    # A prompt told the model "ONE SHOT, no cuts" while also instructing a
+    # hard cut away from the REFERENCE SHEET block -- these two instructions
+    # are self-contradictory, and the model resolves the contradiction by
+    # keeping the sheet on screen and never performing the shot's own
+    # described action. Deterministic from here on instead of relying on
+    # memory.
+    has_sheet_cutaway = bool(re.search(r"REFERENCE SHEET\.", prompt)) and bool(
+        re.search(r"never show the sheet again", prompt, re.IGNORECASE))
+    has_one_shot_no_cuts = bool(re.search(r"ONE SHOT,?\s+no cuts", prompt, re.IGNORECASE))
+    if has_sheet_cutaway and has_one_shot_no_cuts:
+        errors.append(
+            "EDITING says 'ONE SHOT, no cuts' while REFERENCE SHEET instructs a hard cut "
+            "away from the sheet -- self-contradictory; use '2 shots, hard cuts between "
+            "them' instead so the cut away from the sheet is a real shot"
+        )
     return errors
 
 

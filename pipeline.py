@@ -73,6 +73,8 @@ def preflight_check_shot_list(
         prompt = shot.get("prompt")
         if prompt:
             errors.extend(shot_spec.validate_7slot_prompt(prompt))
+            if "EDITING." in prompt or "REFERENCE SHEET." in prompt:
+                errors.extend(shot_spec.validate_director_prompt(prompt))
         if i > 0:
             errors.extend(shot_spec.check_axis_continuity(shots[i - 1], shot))
         errors.extend(shot_spec.check_era_environment_coherence(shot))
