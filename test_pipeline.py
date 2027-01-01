@@ -48,6 +48,51 @@ class TestPreflightHierarchyAndReferencePackAdvisory(unittest.TestCase):
         self.assertNotIn("S01", report["hierarchy_reference_warnings"])
 
 
+class TestPreflightComplexitySplitAdvisory(unittest.TestCase):
+    """GENERIRANJE-OMEJITVE-ORODIJ-2027-01-01.md: reference_pack.check_shot_complexity
+    existed but had no caller anywhere in the repo -- same island pattern as
+    mux_dialogue_audio before assemble_scene. Advisory only, same reason as
+    hierarchy_reference_warnings above."""
+
+    def test_a_too_complex_shot_is_flagged_with_a_split_recommendation(self):
+        complex_shot = dict(_VALID_SHOT, character_count=4, movement_speed="fast", layer_count=3)
+        report = pipeline.preflight_check_shot_list(_VALID_ANCHOR, [complex_shot])
+        self.assertIn("S01", report["complexity_split_warnings"])
+        self.assertTrue(report["ok"])  # advisory only
+
+    def test_a_simple_shot_has_no_complexity_warning(self):
+        report = pipeline.preflight_check_shot_list(_VALID_ANCHOR, [_VALID_SHOT])
+        self.assertNotIn("S01", report["complexity_split_warnings"])
+
+
+class TestPreflightColorLawAdvisory(unittest.TestCase):
+    """GLAS-IN-BARVA-NALOGA-2027-01-01.md "barvni validator". pre_generation_gate.check_color_law
+    already existed but was never called from the real preflight path -- same
+    island pattern. Optional project_profile param keeps old callers (no
+    project_profile) unaffected -- no color check runs without one."""
+
+    def test_no_project_profile_given_runs_no_color_check(self):
+        foreign_color_shot = dict(_VALID_SHOT, prompt="a figure in a #123456 robe")
+        report = pipeline.preflight_check_shot_list(_VALID_ANCHOR, [foreign_color_shot])
+        self.assertNotIn("color_law_warnings", report)
+
+    def test_a_foreign_hex_color_in_the_prompt_is_flagged(self):
+        foreign_color_shot = dict(_VALID_SHOT, prompt="a figure in a #123456 robe")
+        project_profile = {"color_law": {"#ff8a3d": "ember", "#15100c": "under-robe"}}
+        report = pipeline.preflight_check_shot_list(
+            _VALID_ANCHOR, [foreign_color_shot], project_profile=project_profile
+        )
+        self.assertIn("S01", report["color_law_warnings"])
+
+    def test_an_approved_color_in_the_prompt_has_no_warning(self):
+        approved_color_shot = dict(_VALID_SHOT, prompt="ember light at #ff8a3d")
+        project_profile = {"color_law": {"#ff8a3d": "ember"}}
+        report = pipeline.preflight_check_shot_list(
+            _VALID_ANCHOR, [approved_color_shot], project_profile=project_profile
+        )
+        self.assertNotIn("S01", report["color_law_warnings"])
+
+
 class TestPreflightCheckShotList(unittest.TestCase):
     def test_all_valid_returns_no_errors(self):
         report = pipeline.preflight_check_shot_list(_VALID_ANCHOR, [_VALID_SHOT])

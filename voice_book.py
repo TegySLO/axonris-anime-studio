@@ -50,6 +50,18 @@ def check_voice_book_entry(character: str, entry: dict) -> dict:
     return {"errors": errors, "needs_decision": needs_decision}
 
 
+def check_no_pitch_speed_override(entry: dict, tts_request: dict) -> list[str]:
+    """KNJIGA-GLASOV.md: mlajsi Axonris' Chip placeholder is explicitly
+    "brez pitch/speed sprememb" -- a TTS request for a pitch_speed_locked
+    character must not carry pitch/speed overrides."""
+    if not entry.get("pitch_speed_locked"):
+        return []
+    return [
+        f"voice is pitch_speed_locked but the request sets '{field}'"
+        for field in ("pitch", "speed") if field in tts_request
+    ]
+
+
 def check_voice_book(book: dict) -> dict:
     all_errors = []
     all_needs_decision = []

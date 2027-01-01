@@ -18,5 +18,13 @@
     "voice_source": "undetermined",
     "examples": [],
     "note": "KNJIGA-GLASOV.md: se ni doloceno, vprasati Yugija."
+  },
+  "mlajsi_axonris": {
+    "channel": "dialogue",
+    "voice_source": "Chip",
+    "dialogue_mode": "tts_generated",
+    "pitch_speed_locked": true,
+    "examples": [],
+    "note": "KNJIGA-GLASOV.md: topel glas Chip izbran kot placeholder (Yugi 2027-01-01), brez pitch/speed sprememb."
   }
 }

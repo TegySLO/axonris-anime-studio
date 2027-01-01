@@ -46,6 +46,36 @@ class TestCheckVoiceBookEntry(unittest.TestCase):
         self.assertTrue(any("channel" in e for e in result["errors"]))
 
 
+class TestPitchSpeedLock(unittest.TestCase):
+    """KNJIGA-GLASOV.md (2027-01-01): mlajsi Axonris' voice is a warm
+    "Chip" placeholder, explicitly "brez pitch/speed sprememb" (no pitch/
+    speed changes) -- a real constraint a TTS request could silently
+    violate later, so it is checked, not just written down in prose."""
+
+    def test_a_locked_entry_with_no_pitch_or_speed_override_has_no_errors(self):
+        entry = {"channel": "dialogue", "voice_source": "Chip", "dialogue_mode": "tts_generated",
+                  "examples": [], "pitch_speed_locked": True}
+        self.assertEqual(voice_book.check_no_pitch_speed_override(entry, {}), [])
+
+    def test_a_locked_entry_with_a_pitch_override_in_the_request_is_an_error(self):
+        entry = {"channel": "dialogue", "voice_source": "Chip", "dialogue_mode": "tts_generated",
+                  "examples": [], "pitch_speed_locked": True}
+        errors = voice_book.check_no_pitch_speed_override(entry, {"pitch": 1.2})
+        self.assertEqual(len(errors), 1)
+        self.assertIn("pitch", errors[0])
+
+    def test_a_locked_entry_with_a_speed_override_in_the_request_is_an_error(self):
+        entry = {"channel": "dialogue", "voice_source": "Chip", "dialogue_mode": "tts_generated",
+                  "examples": [], "pitch_speed_locked": True}
+        errors = voice_book.check_no_pitch_speed_override(entry, {"speed": 0.8})
+        self.assertEqual(len(errors), 1)
+        self.assertIn("speed", errors[0])
+
+    def test_an_unlocked_entry_allows_pitch_and_speed_overrides(self):
+        entry = {"channel": "dialogue", "voice_source": "Yugi", "dialogue_mode": "silent_mouth_postdub", "examples": []}
+        self.assertEqual(voice_book.check_no_pitch_speed_override(entry, {"pitch": 1.2, "speed": 0.8}), [])
+
+
 class TestCheckVoiceBook(unittest.TestCase):
     def test_skips_underscore_prefixed_keys_and_aggregates_every_character(self):
         book = {

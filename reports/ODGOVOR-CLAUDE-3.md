@@ -125,3 +125,48 @@ Sources:
 - [Fish Speech GitHub](https://github.com/fishaudio/fish-speech/blob/main/docs/en/index.md)
 - [Fish Speech install docs](https://speech.fish.audio/install/)
 - [F5-TTS GitHub](https://github.com/SWivid/F5-TTS)
+
+## Drugi krog -- git pull, knjiga glasov (2027-01-02)
+
+### Mlajsi Axonris: Chip placeholder, brez pitch/speed
+
+**prevzemam, narejeno s TDD.** `projekt/audio/KNJIGA-GLASOV.md` je dobil novo vrstico (Yugi/Muse,
+izven mojega dela): "Mlajsi Axonris: topel glas Chip izbran kot placeholder (Yugi 2027-01-01), brez
+pitch/speed sprememb." Preveril sem "Chip" proti pravemu Higgsfield `list_voices` katalogu (vseh 137
+presetov, obe strani) -- **"Chip" ni Higgsfield preset**, torej je to ime z druge platforme/orodja
+(Yugijeva lastna izbira, ne nekaj kar naj bi jaz ugibal od kod natančno prihaja -- ni moja naloga to
+razrešiti, samo zapisati kanon natančno kot je povedano).
+
+Dodano v `studio_knowledge/voice_book.json` kot nov vnos `mlajsi_axonris` (channel=dialogue,
+voice_source="Chip", dialogue_mode="tts_generated", `pitch_speed_locked: true`) -- dobesedno iz
+kanona, nič izmišljenega. "Brez pitch/speed sprememb" ni samo opisna opomba -- nova funkcija
+`voice_book.check_no_pitch_speed_override(entry, tts_request)` dejansko zavrne vsak TTS zahtevek za
+ta glas, ki bi vseboval `pitch`/`speed` polje, tako da se omejitev ne da tiho prekršiti kasneje, ko
+nekdo doda nov klic.
+
+### Kompleksnost referenc + barvni validator -- "vgradi" (wiring), ne samo obstoj funkcij
+
+Obe funkciji sta že obstajali (prejšnji krog), a **nobena ni bila dejansko klicana iz pravega
+preflight-a** -- isti "otok" vzorec, ki ga je Muse že večkrat ujel (mux_dialogue_audio brez klicatelja,
+itd.). Popravljeno v `pipeline.py`:
+
+- **`complexity_split_warnings`** -- `reference_pack.check_shot_complexity()` zdaj teče na vsakem
+  kadru v `preflight_check_shot_list()`, enak svetovalni vzorec kot `hierarchy_reference_warnings`
+  (ne blokira `report["ok"]`, ker Ekonte/Showrunner še ne pripenjata teh polj na prave kadre).
+- **`color_law_warnings`** -- nov opcijski `project_profile` parameter na `preflight_check_shot_list()`
+  (privzeto `None` -- obstoječi klicatelji brez tega parametra se obnašajo popolnoma enako kot prej).
+  Ko je podan, `pre_generation_gate.check_color_law()` teče na vsakega kadra `prompt` polju.
+
+**Namerno NE vgrajeno:** `color_continuity.py` (pixel-nivo, iz prejšnjega kroga) ostaja NEpovezan v
+preflight -- to je strukturno nemogoče pred generiranjem (primerja dve že izrenderirani sliki), zato
+sodi v fazo PO generiranju, ne v pre-flight gate. Color_law_warnings (text-nivo, pred generiranjem) je
+prava stvar za to mesto.
+
+### Ponovitev -- prosta orodja za glas na GitHubu
+
+Nič novega k temu ni bilo zahtevano od prvega kroga zgoraj (Kokoro priporočen, glej tabelo in vire
+zgoraj) -- glas "Chip" je ločeno vprašanje (Yugijeva že-narejena izbira specifičnega glasu, ne izbira
+orodja/knjižnice), zato ostaja isto priporočilo v veljavi za mehanizem, ki bo ta/te glasove dejansko
+generiral.
+
+**514/514 testov, 0 regresij.**

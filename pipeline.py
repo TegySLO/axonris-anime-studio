@@ -6,6 +6,7 @@ import re
 
 import character_voice_assignment
 import minor_safety_check
+import pre_generation_gate
 import reference_pack
 import settei
 import shot_spec
@@ -56,7 +57,7 @@ def check_avant_split(premise_text: str, shots: list[dict]) -> list[str]:
 
 def preflight_check_shot_list(
     visual_anchor: str, shots: list[dict], premise: str = "", world_rules_path: str = "",
-    scenes: list[dict] | None = None,
+    scenes: list[dict] | None = None, project_profile: dict | None = None,
 ) -> dict:
     anchor_errors = settei.validate_visual_anchor_string(visual_anchor)
 
@@ -114,13 +115,24 @@ def preflight_check_shot_list(
         if (errs := reference_pack.validate_shot_ready_for_generation(shot))
     }
 
-    return {
+    # GENERIRANJE-OMEJITVE-ORODIJ-2027-01-01.md: check_shot_complexity
+    # existed with no caller in the repo -- same island pattern as
+    # mux_dialogue_audio before assemble_scene. Advisory only, same
+    # reasoning as hierarchy_reference_warnings above.
+    complexity_split_warnings = {
+        shot.get("shot_id") or "<missing shot_id>": errs
+        for shot in shots
+        if (errs := reference_pack.check_shot_complexity(shot))
+    }
+
+    result = {
         "ok": not anchor_errors and not shot_errors and not avant_errors and not scene_errors,
         "anchor_errors": anchor_errors,
         "shot_errors": shot_errors,
         "avant_errors": avant_errors,
         "scene_errors": scene_errors,
         "hierarchy_reference_warnings": hierarchy_reference_warnings,
+        "complexity_split_warnings": complexity_split_warnings,
         "pacing_warnings": (
             shot_spec.check_pacing_rhythm(shots)
             + shot_spec.check_uniform_shot_duration(shots)
@@ -129,3 +141,16 @@ def preflight_check_shot_list(
         ),
         "minor_safety_warnings": minor_safety_check.scan_shots_for_minor_safety_risk(shots)["flagged_shot_ids"],
     }
+
+    # GLAS-IN-BARVA-NALOGA-2027-01-01.md "barvni validator". Optional --
+    # no project_profile means no color check runs, so existing callers
+    # (none of which pass one yet) are unaffected.
+    if project_profile is not None:
+        color_law_warnings = {
+            shot.get("shot_id") or "<missing shot_id>": errs
+            for shot in shots
+            if (errs := pre_generation_gate.check_color_law(shot.get("prompt", ""), project_profile))
+        }
+        result["color_law_warnings"] = color_law_warnings
+
+    return result
