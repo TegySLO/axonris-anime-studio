@@ -13,6 +13,9 @@ sprogramira v pipeline. Yugi odloča o smeri; poročilo ni odobritev implementac
    in polje, izgubljeno upstream, sta napaki, ne napredek.
 
 ## Poročila (po prioriteti)
+-1. **GLOBOKA-ANALIZA-MANGA-MONOLOG-TEMPO-2027-01-01.md** — hierarhija epizoda->blok,
+   manga/e-konte/reference, monolog sistem, tempo po formatu, podatkovni model,
+   validatorji, sprejemni testi.
 0. **FORMAT-IN-OSEBNOST-PROFILI-2027-01-01.md** — profil uporabnika/projekta/formata;
    short vs 5 min vs 20-min anime epizoda (Yugijeva odločitev za AXONRIS);
    delovni dogovor Yugi+Muse -> Claude.
