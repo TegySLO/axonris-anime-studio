@@ -43,8 +43,85 @@ dejansko deterministično preverljivo ZDAJ:
 - **"Brez profila ne generiraj"** -- to pravilo bo postalo trd gate v `pre_generation_gate.py`,
   ko bo `platform_profile.py` zgrajen (naslednja faza, po Worldbuilderju).
 
-## Povzetek odprtih točk (nespremenjeno od prejšnjega odgovora)
+## Povzetek odprtih točk (popravljeno -- Sakkan/Onkyō sta deterministična gate-a, ne LLM persona)
 
-Worldbuilder persona (naslednja faza), strukturiran anchor -> pravi tok (po Worldbuilderju/Setteiju),
-platform_profile + compiler (po Worldbuilderju), budget številka (Yugi), natančen tekst obvestila
-igre (Yugi/Muse, zgodba), Sakkan/Onkyō/Script-Editor personas (rabijo zlate primere pred kodo).
+**Popravek prejšnje trditve:** spodaj sem prej pisal, da Sakkan/Onkyō "rabita zlate primere pred kodo"
+-- to je bilo narobe. Sakkan (`production_gates.py`, commit `68bc142`, obstaja že od prej) in zdaj
+Onkyō (`onkyo_gate.py`, glej spodaj) sta OBA mehanska go/no-go gate-a nad podatki, ki jih pipeline že
+proizvede (barvni zakon, budget, prompt validacija / glasovi-se-ne-mesajo, ducking, zvok-do-konca) --
+ne LLM persona, torej standing pravilo "knjižnica brez primerov se zavrne" tu sploh ne velja, ker ni
+knjižnice primerov. Odprto ostaja: Worldbuilder persona (naslednja faza), strukturiran anchor -> pravi
+tok (po Worldbuilderju/Setteiju), platform_profile + compiler (po Worldbuilderju), budget številka
+(Yugi), natančen tekst obvestila igre (Yugi/Muse, zgodba), Script-Editor persona (rabi zlate primere
+pred kodo -- to JE prava LLM persona, že dobila primere od Muse, koda še ne napisana).
+
+## GLAS-IN-BARVA-NALOGA-2027-01-01.md
+
+### Glas -- raziskava prostih/profesionalnih orodij na GitHubu
+
+Vsako orodje preverjeno z živim WebSearch (ne iz spomina), s povzetkom virov spodaj. Yugi zeli
+zaenkrat **racunalniski AI generiran glas** -- vsi spodnji so za to, ne za voice-cloning s tvojim
+glasom (to je ločeno vprašanje, glej priporočilo).
+
+| Orodje | Licenca | Kakovost | Angleščina | Lokalno na RX 7800 XT brez CUDA | Tveganje |
+|---|---|---|---|---|---|
+| **Kokoro** | Teže Apache-2.0, inference koda MIT ([HF model card](https://huggingface.co/hexgrad/Kokoro-82M)) | 82M param., trdi za primerljivo kakovost večjim modelom, #1 na TTS Arena ob izidu (lastna trditev, ne neodvisen test) | Prvotno fokus na angleščino, kasneje dodani drugi jeziki | **DA** -- dovolj majhen za CPU, brez CUDA/ROCm zahteve | Espeak-ng odvisnost je GPLv3 (preveri, če to vpliva na distribucijo tvoje kode, ne samo na model) |
+| **Piper** | Sporno -- nova aktivna veja GPL-3.0-or-later, stari rhasspy/piper MIT; vsak GLAS ima SVOJO licenco | Dobra za velikost, real-time na CPU (celo Raspberry Pi) | Vecina angleških glasov (lessac-based) je "research-only"/omejena -- le par (john, kristin=public domain, kathleen-low=CC0) je res prosto uporabnih | **DA** -- CPU-only, brez GPU sploh | Licenčna zmeda -- preveri SAMO licenco konkretnega izbranega glasu, ne engine-a |
+| **Coqui XTTS v2** | Coqui Public Model License (CPML) -- **ni prosto za komercialno uporabo** brez preverbe pogojev | Voice cloning iz ~6s referenčnega posnetka, visoka kakovost | Da | Delno -- AMD objavlja ROCm-testiran ONNX export, a testiran na specifičnem gfx1150/ROCm 7.2, ne na tvoji RX 7800 XT (gfx1101); upstream PyTorch koda nima ROCm navodil | CPML licenca + netestirano na tvoji točni kartici |
+| **RVC (Retrieval-based Voice Conversion)** | MIT | Dobra za voice conversion (ne text-to-speech -- spreminja ŽE POSNET glas v drug glas) | N/A (conversion orodje, ne TTS) | **Samo Linux** za ROCm; na Windows gre samo prek DirectML (ločena pot, manj preverjena) | Windows+AMD pot je manj dokumentirana, anekdotski report "no supported Nvidia GPU found" |
+| **Fish Speech** | Sporno/spremenjeno skozi čas -- trenutno "Fish Audio Community License" za kodo, glavni model "Research License" (nekomercialna, plačljiva komercialna licenca) | Lastna trditev 0.008 WER na angleščini (Seed TTS Eval) -- brez neodvisnega testa | Da | Delno -- S2-Pro model podpira ROCm na RDNA3/4, a Drama 3 (novejši) je CUDA-only | Licenca ni jasna/stabilna skozi verzije -- preveri LICENSE pred vsako uporabo |
+| **F5-TTS** | Koda MIT, a PREDNAUČENI MODEL (uteži) CC-BY-NC zaradi Emilia training data -- **nekomercialna uporaba uteži** | Ni neodvisnega benchmarka v najdenih virih | Da | AMD/ROCm samo na Linuxu, RDNA3.5/4 rabi ROCm 7.x (6.x povzroča HIP napako na teh karticah) | Windows ni podprt za GPU pot; uteži niso proste za komercialno uporabo |
+
+**Priporočilo: Kokoro.** Edino orodje s čisto odprto licenco (Apache-2.0 uteži + MIT koda, brez "research
+only"/"non-commercial" pasti) IN edino, ki dejansko teče na tej mašini brez CUDA/ROCm tveganja (CPU,
+majhen model) -- kar se sklada z import v `studio_knowledge/06_seiyuu_foley_audio.md`, ki Kokoro že
+omenja kot predviden TTS. Vsa ostala orodja imajo ali licenčno past (XTTS/Fish Speech/F5-TTS), ali
+zahtevajo GPU pot, ki na tem Windows+AMD+brez-CUDA stroju sploh ni uradno podprta (RVC, F5-TTS) ali je
+testirana na drugačni kartici kot tvoja (XTTS). Piper je varna rezerva (tudi CPU-only), a licenca po
+glasu zahteva ročno preverbo vsakič.
+
+**Glede tvojega vprašanja Musu:** računalniško generiran glas (Kokoro) ne rabi od Muse ne navodil ne
+posnetka -- to je lokalno orodje, ki ga poganjam jaz na tvojem računalniku. Muséva vloga bi bila
+potrebna SAMO če bi kasneje hotela pravi posneti glas (njegov ali tvoj) za voice cloning (XTTS/RVC) --
+to pa odsvetujem zaenkrat iz zgornjih licenčnih/GPU razlogov, ne samo ker Yugi trenutno želi
+računalniški glas. Ko/če se to spremeni, lahko komunicirava z Musom prek istega `reports/` mehanizma,
+ki ga že uporabljava -- ni potrebe po novem kanalu.
+
+**Ni še zgrajeno:** dejanski `kokoro_client.py` klic (ta naloga je bila "najdi in analiziraj", ne
+"vgradi") -- če želiš, grem naslednji korak in to dejansko povežem v `character_voice_assignment.py`.
+
+### Barva -- color drift, frame chaining, LUT/color grade, validator
+
+**prevzemam, narejeno s TDD:** nov `color_continuity.py` (8 novih testov) -- manjkajoči pixel-nivo
+korak. `pre_generation_gate.check_color_law()` (obstoječe) preverja samo PROMPT TEKST pred
+generiranjem; nič ni preverjalo, kaj se je dejansko izrenderiralo. Novo:
+
+- `measure_frame_color(path)` -- ffmpeg `signalstats` analiza (YAVG/UAVG/VAVG), ista konvencija
+  subprocess-mock testiranja kot `audio_video_mux.py`.
+- `check_color_drift(prev, next)` -- zastavi skok v katerem koli kanalu nad pragom (privzeto 15/255).
+- `check_clip_chain_color_continuity(clip_paths)` -- pravi end-to-end test: zadnja slika klipa N proti
+  prvi sliki klipa N+1, za vsak sosednji par v verigi.
+
+**Frame chaining** -- že obstaja (`frame_chain.extract_last_frame()`, Type A kontinuiteta), **že
+narejeno** od prej; novo tukaj je samo preverba, da je rezultat tega chaininga dejansko obdržal barvo,
+ne samo da je bila slika podana modelu.
+
+**LUT/color grade -- namerno NE narejeno.** To bi bil POPRAVEK (aplicira LUT na klip, da poravna
+barvo nazaj), ne samo DETEKCIJA -- rabi Yugijevo/Bijutsu odločitev, kateri LUT/grade je pravi za ta
+projekt (hladen/topel svet iz `music_library.json`-a ima enako ločnico, glej audio oddelek zgoraj), ne
+nekaj, kar lahko izberem sam brez vizualnega referenčnega vira. Detekcija (`check_color_drift`) je
+razlog, da bo ta odločitev sploh vidna, ko pride.
+
+**505/505 testov, 0 regresij.**
+
+Sources:
+- [Kokoro-82M model card](https://huggingface.co/hexgrad/Kokoro-82M)
+- [Kokoro GitHub](https://github.com/hexgrad/kokoro)
+- [Piper TTS review](https://www.promptquorum.com/power-local-llm/piper-tts-review)
+- [Piper GitHub (rhasspy)](https://github.com/rhasspy/piper/blob/6c5e283439f8400aa7a2652aafbedfb77ca3fc22/README.md?plain=1)
+- [XTTS v2 optimized for AMD ROCm](https://huggingface.co/AMD-PAVS-AI/XTTS-v2)
+- [Coqui TTS XTTS docs](https://coqui-tts.readthedocs.io/en/latest/models/xtts.html)
+- [RVC-Project GitHub](https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI)
+- [Fish Speech GitHub](https://github.com/fishaudio/fish-speech/blob/main/docs/en/index.md)
+- [Fish Speech install docs](https://speech.fish.audio/install/)
+- [F5-TTS GitHub](https://github.com/SWivid/F5-TTS)
