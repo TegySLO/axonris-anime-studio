@@ -92,5 +92,39 @@ class TestRevealState(unittest.TestCase):
             episode_ledger.set_reveal_state(ledger, "sh02", "pre_reveal", after_shot_id="sh01")
 
 
+class TestWorldState(unittest.TestCase):
+    # GLOBOKA-ANALIZA-NADZOR-LOGIKA-2027-01-01.md: "kontinuiteta pisarna->
+    # pot->dom->igra->smrt" -- location/time continuity across the
+    # pre-reincarnation act, tracked the same way as character state.
+
+    def test_new_ledger_has_no_world_state_yet(self):
+        ledger = episode_ledger.new_ledger()
+        self.assertEqual(episode_ledger.get_world_state(ledger), {})
+
+    def test_update_then_get_world_state(self):
+        ledger = episode_ledger.new_ledger()
+        episode_ledger.update_world_state(ledger, location="pisarna", time_of_day="night")
+        self.assertEqual(episode_ledger.get_world_state(ledger)["location"], "pisarna")
+
+    def test_time_progressing_through_a_location_sequence_passes(self):
+        sequence = [
+            {"location": "pisarna", "time_min": 0},
+            {"location": "pot", "time_min": 5},
+            {"location": "dom", "time_min": 20},
+            {"location": "igra", "time_min": 40},
+            {"location": "smrt", "time_min": 194},
+        ]
+        self.assertEqual(episode_ledger.check_time_progresses(sequence), [])
+
+    def test_time_going_backward_is_an_error(self):
+        sequence = [
+            {"location": "pisarna", "time_min": 10},
+            {"location": "pot", "time_min": 5},
+        ]
+        errors = episode_ledger.check_time_progresses(sequence)
+        self.assertTrue(errors)
+        self.assertIn("pot", errors[0])
+
+
 if __name__ == "__main__":
     unittest.main()

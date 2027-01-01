@@ -15,7 +15,7 @@ _VALID_REVEAL_STATES = ("pre_reveal", "revealed")
 
 
 def new_ledger() -> dict:
-    return {"characters": {}, "canon": {}, "reveal_log": []}
+    return {"characters": {}, "canon": {}, "reveal_log": [], "world": {}}
 
 
 def update_character_state(ledger: dict, character_id: str, **fields) -> None:
@@ -72,3 +72,25 @@ def set_reveal_state(ledger: dict, shot_id: str, state: str, *, after_shot_id: s
 def get_reveal_state(ledger: dict, shot_id: str) -> str:
     states = [s for sid, s in ledger["reveal_log"] if sid == shot_id]
     return states[-1] if states else "revealed"
+
+
+def update_world_state(ledger: dict, **fields) -> None:
+    ledger["world"].update(fields)
+
+
+def get_world_state(ledger: dict) -> dict:
+    return dict(ledger["world"])
+
+
+def check_time_progresses(sequence: list[dict]) -> list[str]:
+    """GLOBOKA-ANALIZA-NADZOR-LOGIKA-2027-01-01.md: kontinuiteta pisarna->
+    pot->dom->igra->smrt -- time across a location sequence must never run
+    backward."""
+    errors = []
+    for prev, cur in zip(sequence, sequence[1:]):
+        if cur.get("time_min", 0) < prev.get("time_min", 0):
+            errors.append(
+                f"{cur.get('location', '<unknown>')} (t={cur.get('time_min')}) comes after "
+                f"{prev.get('location', '<unknown>')} (t={prev.get('time_min')}) but its time is earlier"
+            )
+    return errors
