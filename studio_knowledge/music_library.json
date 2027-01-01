@@ -1,0 +1,11 @@
+{
+  "_comment": "Music track registry, used by music_library.py. Every track needs title/author/license/motif (hladen=cold, topel=warm -- KNJIGA-GLASOV.md). The 'hladen' entry below is the real canon track Yugi/Muse already chose; no 'topel' track has been chosen yet -- pick_motif_for_world_state('topel', ...) correctly returns [] until one is added here, instead of silently guessing.",
+  "meditation_impromptu_02": {
+    "title": "Meditation Impromptu 02",
+    "author": "Kevin MacLeod",
+    "license": "CC BY 3.0",
+    "attribution": "Kevin MacLeod, incompetech.com",
+    "motif": "hladen",
+    "note": "KNJIGA-GLASOV.md: 'hladen svet' -- the cold-world music motif."
+  }
+}

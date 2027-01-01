@@ -1,0 +1,22 @@
+{
+  "_comment": "Structured version of projekt/audio/KNJIGA-GLASOV.md, used by voice_book.py. Fields transcribe that file's canon exactly -- nothing invented here. An 'undetermined' value is an open decision for Yugi, not a guess.",
+  "axonris_adult": {
+    "channel": "monologue",
+    "voice_source": "Yugi",
+    "examples": [],
+    "note": "KNJIGA-GLASOV.md: Yugi post-dub, notranji monolog usta mirna."
+  },
+  "axonris_child": {
+    "channel": "dialogue",
+    "voice_source": "Yugi",
+    "dialogue_mode": "silent_mouth_postdub",
+    "examples": [],
+    "note": "KNJIGA-GLASOV.md: odlocitev Yugija, zunanji govor usta gibljejo."
+  },
+  "starka_sosed_narrator": {
+    "channel": "undetermined",
+    "voice_source": "undetermined",
+    "examples": [],
+    "note": "KNJIGA-GLASOV.md: se ni doloceno, vprasati Yugija."
+  }
+}

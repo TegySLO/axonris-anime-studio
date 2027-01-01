@@ -193,3 +193,56 @@ class TestAssembleScene(unittest.TestCase):
 
         self.assertTrue(result["ok"])
         self.assertNotIn("duration_mismatch_sec", result)
+
+
+class TestMeasureLufs(unittest.TestCase):
+    """AUDIO-ODDELEK-SPEC-2027-01-01.md: 'analiziraj clip, izmeri LUFS' --
+    a clip-analysis step a reviewer/Onkyo gate can run on an already-
+    rendered file, using the same loudnorm filter as the final mix
+    target (_LOUDNORM), in analysis-only mode (print_format=json,
+    no second pass/output file)."""
+
+    @patch("audio_video_mux.subprocess.run")
+    def test_parses_integrated_lufs_from_ffmpeg_loudnorm_json_report(self, mock_run):
+        mock_run.return_value = MagicMock(
+            returncode=0,
+            stderr='[Parsed_loudnorm_0 @ 0x0] \n{\n\t"input_i" : "-17.40",\n\t"input_tp" : "-3.10"\n}\n',
+        )
+        lufs = audio_video_mux.measure_lufs("sc00_FINAL.mp4")
+        self.assertAlmostEqual(lufs, -17.40, places=2)
+        cmd = mock_run.call_args[0][0]
+        self.assertEqual(cmd[0], "ffmpeg")
+        self.assertIn("sc00_FINAL.mp4", cmd)
+        self.assertIn("loudnorm=print_format=json", " ".join(cmd))
+
+    @patch("audio_video_mux.subprocess.run")
+    def test_raises_a_clear_error_when_ffmpeg_output_has_no_json_report(self, mock_run):
+        mock_run.return_value = MagicMock(returncode=0, stderr="no loudnorm output here")
+        with self.assertRaises(ValueError):
+            audio_video_mux.measure_lufs("broken.mp4")
+
+
+class TestDetectOnsetsSec(unittest.TestCase):
+    """'izmeri ... onsete' -- where real sound activity starts in an
+    existing clip (ffmpeg silencedetect's silence_end timestamps), used
+    to check a dialogue/SFX cue's claimed onset_sec against what the
+    rendered clip actually contains."""
+
+    @patch("audio_video_mux.subprocess.run")
+    def test_parses_silence_end_timestamps_as_onsets(self, mock_run):
+        mock_run.return_value = MagicMock(
+            returncode=0,
+            stderr=(
+                "[silencedetect @ 0x0] silence_start: 0\n"
+                "[silencedetect @ 0x0] silence_end: 1.234 | silence_duration: 1.234\n"
+                "[silencedetect @ 0x0] silence_start: 3.0\n"
+                "[silencedetect @ 0x0] silence_end: 5.678 | silence_duration: 2.678\n"
+            ),
+        )
+        onsets = audio_video_mux.detect_onsets_sec("line1.wav")
+        self.assertEqual(onsets, [1.234, 5.678])
+
+    @patch("audio_video_mux.subprocess.run")
+    def test_no_silence_detected_means_no_onsets(self, mock_run):
+        mock_run.return_value = MagicMock(returncode=0, stderr="")
+        self.assertEqual(audio_video_mux.detect_onsets_sec("line1.wav"), [])

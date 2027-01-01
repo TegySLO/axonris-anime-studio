@@ -105,3 +105,41 @@ kadra** -- dobesedno "5+ slik ALI razdeli blok" iz poročila, ne samo prva polov
 
 **450/450 testov (prej 442), 0 regresij.** Nič drugega ni spremenjeno -- obstoječi klici
 `required_reference_count(duration_sec)` brez novih argumentov se obnašajo enako kot prej.
+
+## 8) Audio oddelek (AUDIO-ODDELEK-SPEC-2027-01-01.md)
+
+**prevzemam, narejeno s TDD, commit `19775d3..<naslednji>`:**
+
+- **Onkyo persona** (`onkyo_gate.py`) -- zvočni kritik z veto, deterministicen (isti vzorec kot
+  obstoječa Sakkan/Enshutsu v `production_gates.py` -- noben od njiju ne rabi LLM klica za
+  go/no-go odločitev nad podatki, ki jih pipeline že proizvede). Preveri: glasove ne mesajo (ponovna
+  uporaba `character_voice_assignment.check_shot_speaker_complexity`), glasba vsaj 6dB pod
+  dialogom/monologom (ducking), zvok doseže zadnjo sličico videa. `run_onkyo_review()` združi vse tri
+  v eno odločitev approved/blockers.
+- **Knjiga glasov** (`voice_book.py` + `studio_knowledge/voice_book.json`) -- strukturirana verzija
+  `projekt/audio/KNJIGA-GLASOV.md`, dobesedno prepisana (nič izmišljenega): lik/kanal
+  (monolog=post-dub usta mirna, dialog=usta gibljejo, po obstoječi `monologue.py`/
+  `shot_spec.VALID_DIALOGUE_MODES` konvenciji)/kdo posname/primeri. Vrednost "undoloceno" se NIKOLI
+  tiho ne spregleda -- vrne se kot `needs_decision` ("čaka Yugijevo odločitev"), ne kot napaka in ne
+  kot tiho privzeto stanje. Narrator/starka/sosed ostaja pravilno odprto vprašanje.
+- **Foley/efekti knjižnica z licencami** (`foley_library.py` + `license_check.py` +
+  `studio_knowledge/foley_library.json`) -- vsak `sfx_cue` (06_seiyuu_foley_audio.md) se lahko
+  sklicuje samo na efekt, ki obstaja v knjižnici IN ima zapisano odprto/urejeno licenco; CC BY
+  zahteva tudi attribution besedilo, sicer napaka.
+- **Glasbena knjižnica z motivom hladen/topel** (`music_library.py` +
+  `studio_knowledge/music_library.json`) -- isto licenčno pravilo (deljeno prek `license_check.py`),
+  plus obvezen `motif` tag ("hladen"/"topel"). Prava kanon skladba (Kevin MacLeod, CC BY 3.0,
+  "hladen svet") je vpisana z licenco in attribution; "topel" motiv še ne obstaja --
+  `pick_motif_for_world_state("topel", ...)` to pravilno vrne kot prazen seznam, ne kot napako ali
+  ugibanje.
+- **Analiza klipa** (`audio_video_mux.measure_lufs()`, `audio_video_mux.detect_onsets_sec()`) --
+  isti `loudnorm`/`silencedetect` ffmpeg filtra kot že obstoječi mix/pad korak, samo v
+  analizo-samo načinu na že posnetem klipu (test zahteva iz specifikacije: "analiziraj clip, izmeri
+  LUFS/onsete").
+
+**Namerno NE narejeno zdaj** (enak vzorec kot `structured_anchor.py` prej -- ločen naslednji korak,
+ne na hitro zlepljeno): `onkyo_gate`/knjižnici še niso povezane v `pipeline.preflight_check_shot_list()`
+kot svetovalno polje. Spec sam ni zahteval wiring-a, samo gradnjo s testi -- če želiš, da grem še ta
+korak naprej, povej.
+
+**497/497 testov, 0 regresij.**

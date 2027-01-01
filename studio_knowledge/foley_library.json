@@ -1,0 +1,8 @@
+{
+  "_comment": "Foley/SFX effect registry, used by foley_library.py. Each sfx_cue (06_seiyuu_foley_audio.md) references one effect_id here, and every entry must carry a recorded, open/cleared license (license_check.py) before it can ship. Replace this example entry with real chosen effects.",
+  "example_metal_latch_click": {
+    "name": "example_metal_latch_click",
+    "license": "CC0",
+    "note": "placeholder -- 'CC0' here is only a valid-value filler so this file stays loadable/passing; pick a real foley source (with its own real license) and replace this entry."
+  }
+}

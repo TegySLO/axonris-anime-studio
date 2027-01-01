@@ -7,6 +7,8 @@
 # Video is never re-encoded (-c:v copy): no GPU risk (CLAUDE.md: the AMD
 # RX 7800 XT must never do video encoding), and it's the fast path since
 # only the audio stream changes.
+import json
+import re
 import subprocess
 
 _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -107,3 +109,33 @@ def assemble_scene(video_path: str, audio_clips: list[dict], output_path: str) -
         video_path, audio_clips, output_path,
         video_duration_sec=video_duration_sec, audio_duration_sec=audio_duration_sec,
     )
+
+
+def measure_lufs(path: str) -> float:
+    """ffmpeg loudnorm analysis pass (print_format=json, no output file)
+    -- same filter as the final mix target (_LOUDNORM), run read-only on
+    an already-rendered clip so a reviewer/Onkyo gate can check what a
+    clip actually measures at, not just what the mux step targeted."""
+    cmd = ["ffmpeg", "-i", path, "-af", "loudnorm=print_format=json", "-f", "null", "-"]
+    result = subprocess.run(cmd, capture_output=True, text=True, creationflags=_NO_WINDOW)
+    stderr = result.stderr
+    start = stderr.rfind("{")
+    end = stderr.rfind("}") + 1
+    if start == -1 or end == 0:
+        raise ValueError(f"could not parse loudnorm JSON report for '{path}'")
+    data = json.loads(stderr[start:end])
+    return float(data["input_i"])
+
+
+_SILENCE_END_RE = re.compile(r"silence_end:\s*([-\d.]+)")
+
+
+def detect_onsets_sec(path: str, noise_threshold_db: float = -30.0, min_silence_sec: float = 0.1) -> list[float]:
+    """ffmpeg silencedetect -- each silence_end timestamp is where real
+    sound activity starts again, i.e. a measured onset. Used to check a
+    dialogue/SFX cue's claimed onset_sec against what the rendered clip
+    actually contains, not just what the cue data says."""
+    cmd = ["ffmpeg", "-i", path, "-af",
+           f"silencedetect=noise={noise_threshold_db}dB:d={min_silence_sec}", "-f", "null", "-"]
+    result = subprocess.run(cmd, capture_output=True, text=True, creationflags=_NO_WINDOW)
+    return [float(m.group(1)) for m in _SILENCE_END_RE.finditer(result.stderr)]
