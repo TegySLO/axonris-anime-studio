@@ -13,6 +13,9 @@ sprogramira v pipeline. Yugi odloča o smeri; poročilo ni odobritev implementac
    in polje, izgubljeno upstream, sta napaki, ne napredek.
 
 ## Poročila (po prioriteti)
+-2. **VODENJE-UPORABNIKA-VRATA-PREGLEDA-2027-01-01.md** — sistem vodi uporabnika;
+   obvezna vrata pred dostavo (primerjava z vzori, osebnost lika, tempo, monolog,
+   kontinuiteta, kritik); uporabnik odloča o okusu, ne obrti.
 -1. **GLOBOKA-ANALIZA-MANGA-MONOLOG-TEMPO-2027-01-01.md** — hierarhija epizoda->blok,
    manga/e-konte/reference, monolog sistem, tempo po formatu, podatkovni model,
    validatorji, sprejemni testi.
