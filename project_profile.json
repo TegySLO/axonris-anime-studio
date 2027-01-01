@@ -10,9 +10,12 @@
     "otrok brez krvi/ran",
     "angleščina v animeju, silent mouth + Yugijev post-dub",
     "svet pokaže pravilo skozi neuspeh, ne dialog",
-    "vsakdan pred dogodkom"
+    "vsakdan pred dogodkom",
+    "hrane ni mogoče programirati",
+    "DONE odpove pri prvi napaki",
+    "drugi svet krutejši od prvega"
   ],
   "reading_direction": "levo proti desno",
   "manga_reading_direction_decided": "2027-01-01",
-  "new_beginning_canon_status": "rabim Yugijevo odločitev -- moderni svet / AI suženjstvo / survival igra, glej reports/ODGOVOR-CLAUDE.md"
+  "new_beginning_canon_status": "POTRJENO (projekt/lik/LIK.md, 2027-01-01): odrasli Axonris, 35, programer, firma AI suženjstvo, igra \"KEEP IT ALIVE\", umre 03:14 -- zbudi se kot otrok Axonris, 12, v drugem svetu"
 }
