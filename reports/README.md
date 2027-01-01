@@ -13,6 +13,9 @@ sprogramira v pipeline. Yugi odloča o smeri; poročilo ni odobritev implementac
    in polje, izgubljeno upstream, sta napaki, ne napredek.
 
 ## Poročila (po prioriteti)
+0. **FORMAT-IN-OSEBNOST-PROFILI-2027-01-01.md** — profil uporabnika/projekta/formata;
+   short vs 5 min vs 20-min anime epizoda (Yugijeva odločitev za AXONRIS);
+   delovni dogovor Yugi+Muse -> Claude.
 1. **REZISER-IN-SPECIALISTI-SPEC-2027-01-01.md** — kritični režiser (Enshutsu) z okusom
    in vetom; uporabnik da samo idejo, režiser razvije zgodbo; vsak agent knjižnica +
    specializacija + rubrika + veto + spomin odločitev; personalizacija.
