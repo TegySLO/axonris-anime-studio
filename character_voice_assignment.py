@@ -94,3 +94,36 @@ def build_elevenlabs_dialogue_requests(
     if current_turns:
         requests.append({"model": "elevenlabs_v4", "dialogue": current_turns})
     return requests
+
+
+_QWEN_INSTRUCTION_MAX_CHARS = 128
+
+
+def build_qwen_audio_tts_requests(resolved_dialogue: list[dict]) -> list[dict]:
+    """G-1263.md finding #1: elevenlabs_v4's dialogue turns are only
+    {text, voice_type, voice_id} -- there is no per-turn emotion field on
+    that model (confirmed via models_explore), so entry["emotion"] has
+    nowhere to go there. qwen_audio_tts (same Higgsfield MCP, verified
+    live) has a real `instruction` field (<=128 chars) plus speech_rate/
+    pitch_rate. One request per line -- qwen_audio_tts takes a single
+    voice per call, no dialogue-batching like elevenlabs_v4.
+
+    A voice_book entry with pitch_speed_locked (voice_book.py's "brez
+    pitch/speed sprememb" rule) never gets a pitch_rate/speech_rate field
+    here, even if the caller passed one in -- the lock is enforced at the
+    point the request is built, not left to the caller to remember."""
+    requests = []
+    for entry in resolved_dialogue:
+        request = {
+            "model": "qwen_audio_tts",
+            "prompt": entry["line"],
+            "voice_type": entry["voice_type"],
+            "voice_id": entry["voice_id"],
+            "instruction": (entry.get("emotion") or "")[:_QWEN_INSTRUCTION_MAX_CHARS],
+        }
+        if not entry.get("pitch_speed_locked"):
+            for field in ("pitch_rate", "speech_rate"):
+                if field in entry:
+                    request[field] = entry[field]
+        requests.append(request)
+    return requests
