@@ -26,6 +26,28 @@ _VALID_SHOT = {
 }
 
 
+class TestPreflightHierarchyAndReferencePackAdvisory(unittest.TestCase):
+    """GLOBOKA-ANALIZA-MANGA-MONOLOG-TEMPO-2027-01-01.md acceptance test 3:
+    every shot needs a hierarchy position and a reference_pack, or it is
+    flagged. Advisory only for now (does not flip report["ok"]) -- Ekonte/
+    Showrunner don't attach these fields yet, so making this a hard gate
+    today would reject every real shot in production, not just bad ones.
+    Reported separately so it is visible, not a silent no-op module."""
+
+    def test_a_shot_missing_hierarchy_and_reference_pack_is_flagged(self):
+        report = pipeline.preflight_check_shot_list(_VALID_ANCHOR, [_VALID_SHOT])
+        self.assertIn("S01", report["hierarchy_reference_warnings"])
+        self.assertTrue(report["ok"])  # advisory only -- does not block today's shots
+
+    def test_a_fully_positioned_shot_with_a_reference_pack_has_no_warning(self):
+        complete_shot = dict(
+            _VALID_SHOT, episode_id="ep01", sequence_id="seq01", scene_id="sc01",
+            beat_id="b01", reference_pack=[{"role": "character"}],
+        )
+        report = pipeline.preflight_check_shot_list(_VALID_ANCHOR, [complete_shot])
+        self.assertNotIn("S01", report["hierarchy_reference_warnings"])
+
+
 class TestPreflightCheckShotList(unittest.TestCase):
     def test_all_valid_returns_no_errors(self):
         report = pipeline.preflight_check_shot_list(_VALID_ANCHOR, [_VALID_SHOT])

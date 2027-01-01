@@ -6,6 +6,7 @@ import re
 
 import character_voice_assignment
 import minor_safety_check
+import reference_pack
 import settei
 import shot_spec
 
@@ -101,12 +102,25 @@ def preflight_check_shot_list(
         if shot.get("scene_id") in tts_generated_scene_ids:
             scene_errors.extend(character_voice_assignment.validate_emotion_present(shot.get("dialogue") or []))
 
+    # GLOBOKA-ANALIZA-MANGA-MONOLOG-TEMPO-2027-01-01.md acceptance test 3:
+    # every shot needs a position in the hierarchy and a reference_pack, or
+    # is blocked. Advisory only for now -- Ekonte/Showrunner don't attach
+    # episode_id/sequence_id/scene_id/beat_id/reference_pack yet, so a hard
+    # gate today would reject every real shot in production, not just bad
+    # ones. Reported so the gap stays visible instead of silently passing.
+    hierarchy_reference_warnings = {
+        shot.get("shot_id") or "<missing shot_id>": errs
+        for shot in shots
+        if (errs := reference_pack.validate_shot_ready_for_generation(shot))
+    }
+
     return {
         "ok": not anchor_errors and not shot_errors and not avant_errors and not scene_errors,
         "anchor_errors": anchor_errors,
         "shot_errors": shot_errors,
         "avant_errors": avant_errors,
         "scene_errors": scene_errors,
+        "hierarchy_reference_warnings": hierarchy_reference_warnings,
         "pacing_warnings": (
             shot_spec.check_pacing_rhythm(shots)
             + shot_spec.check_uniform_shot_duration(shots)
