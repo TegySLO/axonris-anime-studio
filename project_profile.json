@@ -1,0 +1,18 @@
+{
+  "name": "AXONRIS",
+  "genre": "dark cyber-industrial reincarnation isekai",
+  "theme": "vzdrževanje proti lažnemu \"Done!\"",
+  "color_law": {
+    "#15100c": "obsidian / matte dark -- neverified AI illusion, hollow",
+    "#ff8a3d": "molten-orange -- Forge, preverjena resničnost, varnost, trajnost"
+  },
+  "canon_rules": [
+    "otrok brez krvi/ran",
+    "angleščina v animeju, silent mouth + Yugijev post-dub",
+    "svet pokaže pravilo skozi neuspeh, ne dialog",
+    "vsakdan pred dogodkom"
+  ],
+  "reading_direction": "levo proti desno",
+  "manga_reading_direction_decided": "2027-01-01",
+  "new_beginning_canon_status": "rabim Yugijevo odločitev -- moderni svet / AI suženjstvo / survival igra, glej reports/ODGOVOR-CLAUDE.md"
+}

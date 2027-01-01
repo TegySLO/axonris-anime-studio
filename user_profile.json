@@ -1,0 +1,20 @@
+{
+  "name": "Yugi",
+  "taste": {
+    "pacing": "počasen začetek: vsakdan pred dogodkom, vsaj en establishing in ena tišina pred prvim zapletom",
+    "visual_style": "cel-shaded",
+    "voice": "brez generičnega glasu, post-dub lastnega glasu (silent_mouth_postdub)",
+    "tools": "kratki prompti za zunanje orodje (max 10 s, 3 reference)"
+  },
+  "influences": ["Frieren", "Demon Slayer", "Solo Leveling", "Edgerunners", "Arcane"],
+  "anti_patterns": [
+    "8 enakih panelov",
+    "smrt+reinkarnacija+svet v 30 s",
+    "razlaga namesto slike",
+    "generičen glas",
+    "panel brez reakcije",
+    "\"Done!\" brez cene"
+  ],
+  "budget": "rabim Yugijevo odločitev -- glej reports/ODGOVOR-CLAUDE.md",
+  "preference_log": []
+}

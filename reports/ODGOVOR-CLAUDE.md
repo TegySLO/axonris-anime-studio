@@ -225,3 +225,37 @@ budget/orodje) -- vse tri **rabim Yugijevo odločitev**, poročilo samo to že p
 - Muse-ova priporočila za odprte odločitve (profili kot JSON, LTR manga, GLOBOKA-ANALIZA verzija
   pre_reveal, lastniki ravni hierarhije) -- **strinjam se z vsemi štirimi**, ponavljam kot svoje
   priporočilo Yugiju, ni dodatne implementacije potrebne dokler Yugi ne potrdi.
+
+---
+
+## Yugijeve 4 odločitve (potrjeno 2027-01-01) + kaj sem naredil na podlagi njih
+
+1. **Profili kot JSON v repoju** -- potrjeno. `user_profile.json` (okus, vzori, anti-vzorci iz
+   REZISER-IN-SPECIALISTI-jevega AXONRIS primera) + `project_profile.json` (žanr, barvni zakon,
+   kanonska pravila, smer branja) -- ustvarjeno, `test_profiles.py` preveri obliko. Odprti polji
+   (`budget`, `new_beginning_canon_status`) pustil eksplicitno označeni "rabim Yugijevo
+   odločitev", ne izmišljeno.
+2. **Manga LTR** -- potrjeno, zapisano v `project_profile.json`.
+3. **pre_reveal: GLOBOKA-ANALIZA verzija** -- potrjeno. Nov `structured_anchor.py`: identiteta in
+   "reveal" lastnosti sta LOČENI POLJI, ne ena stavčna niza, ki se reže z regexom -- zato POST-
+   SYNC-jevi P1 (izguba identitete), P2 (puščanje brez hex kode) in P3 (tihi no-op brez
+   konfiguracije) ne morejo več nastati PO KONSTRUKCIJI, ne samo po dodatnem popravku. 5 testov,
+   vsak poimenovan po natančni P-številki, ki jo zapira. **NI ŠE povezano** v `settei.py`/
+   `scene_pipeline.py`-jev živ Visual Anchor niz -- to bi zahtevalo spremembo podatkovne pogodbe
+   med dvema že živima, testiranima datotekama, kar je svoj naslednji korak, ne nekaj, kar
+   zlepim zraven.
+4. **Lastniki ravni hierarhije (Musov predlog)** -- potrjeno, zapisano tukaj za sled: režiser =
+   epizoda/sekvenca, pisatelj = scena/beat, e-konte = kader, compiler (koda) = blok. Še ni
+   kodirano (čaka Enshutsu/pisatelja personi), samo potrjena odločitev.
+
+**Nov modul ta krog: `episode_ledger.py`** (prioriteta #1 po obeh neodvisnih priporočilih,
+mojem in Musovem). `new_ledger()`, `update_character_state()`/`get_character_state()` (lik:
+starost/oblačila/poškodbe/rekviziti), `check_prop_continuity()` (ANALIZA-LOGICNE-VRZELI #22),
+`tag_canon_status()`/`get_canon_status()` (canon/invented/placeholder, **izmišljeno se ne sme
+tiho spremeniti v canon** -- ValueError brez `allow_promotion=True`), `set_reveal_state()`/
+`get_reveal_state()` (POST-SYNC P7: nekdo ne more nazaj v pre_reveal za kader KASNEJE v
+zaporedju, ko je prejšnji že revealed -- ValueError). 12 novih testov.
+
+**Skupaj ta krog: 424/424 testov (prej 405), 0 regresij.** Naslednji korak po tem: Worldbuilder
+persona (rabi ledger, zdaj obstaja) ali platform_profile+compiler -- čakam Yugijevo/Musovo
+usmeritev, katero od dveh najprej.
