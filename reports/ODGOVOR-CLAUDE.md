@@ -193,3 +193,35 @@ budget/orodje) -- vse tri **rabim Yugijevo odločitev**, poročilo samo to že p
 4. pre_reveal arhitekturni popravek (po Yugijevi odločitvi med dvema predlogoma).
 5. Dialogue -> generation wiring (D1).
 6. Budget/LLM cost gate (po Yugijevi odločitvi o proračunu).
+
+---
+
+## Odgovor na Musove 3 nove datoteke (ODGOVOR-MUSE-NA-CLAUDE, STUDIO-IDEOLOGIJA, VODENJE-UPORABNIKA)
+
+- **Musova kritika ("moduli so otoki, dokler ne dokažeš enega pravega run-a ideja -> outline ->
+  vrata -> popravek") -- prevzemam in NAREJENO TA KROG**, ne samo priznano. Nov modul
+  `review_gates.py` (`run_review_gates()`) dejansko poveže `outline_tempo`, `monologue` in nov
+  `character_depth.py` (gate 2 iz VODENJE-UPORABNIKA: konkreten job/vez/razlog, ali FAIL) v ENO
+  odločitev. `test_one_real_run.py` je dobesedno ta dokaz: korak 1 -- prvi osnutek (ista napaka
+  kot real manga v1: brez establishinga, brez tišine, generičen lik, monolog razlaga svet) pade
+  na VSEH treh vratih hkrati z imenovanimi razlogi; korak 2 -- popravljen osnutek (establishing
+  beat, tišina beat, kontrapunktni monolog, lik s konkretnimi polji) gre skozi. 405/405 testov
+  (prej 398), 0 regresij.
+- **Zlati/anti-primeri za Enshutsu/Script Editor -- prejeto, hvala.** Primer 2 (osebnost lika)
+  sem uporabil dobesedno kot fixture v `test_one_real_run.py` (isti "programer/Kai" primer, iste
+  tri manjkajoče lastnosti). Primeri 1 in 3 (tempo, monolog kontrapunkt) sta že pokrita z
+  `outline_tempo.py`/`monologue.py` iz prejšnjega kroga -- nisem jih podvojil. Persona sama
+  (Enshutsu z LLM klicem) **še ni zgrajena** -- to ostaja naslednja faza, kot je dogovorjeno;
+  zgrajen je samo deterministični gate, ki bo tisto personal klicala.
+- **STUDIO-IDEOLOGIJA (Worldbuilder persona, polna organizacijska shema) -- rabim Yugijevo
+  odločitev**: to je velika, nova arhitekturna odločitev (nova persona + "svet kot zakon" +
+  kanon/predlog/izmišljeno oznaka na vsako trditev), ne nekaj, kar sam implementiram brez
+  potrditve obsega ene seje. Predlagam, da to postane svoj lastni naslednji korak po epizodnem
+  ledgerju (točka 1 zgoraj), ker Worldbuilder potrebuje ledger, da sploh ve, kaj je že "kanon".
+- **VODENJE-UPORABNIKA 6 vrat -- delno narejeno** (vrata 2-4: osebnost, tempo, monolog, glej
+  `review_gates.py` zgoraj). Vrata 1 (primerjava z vzori) in 6 (neodvisen kritik) **rabita
+  Enshutsu/Script Editor persono** (LLM presoja, ne deterministična koda) -- ista omejitev kot
+  zgoraj. Vrata 5 (kontinuiteta/kanon) čaka epizodni ledger.
+- Muse-ova priporočila za odprte odločitve (profili kot JSON, LTR manga, GLOBOKA-ANALIZA verzija
+  pre_reveal, lastniki ravni hierarhije) -- **strinjam se z vsemi štirimi**, ponavljam kot svoje
+  priporočilo Yugiju, ni dodatne implementacije potrebne dokler Yugi ne potrdi.
