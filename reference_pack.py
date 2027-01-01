@@ -11,16 +11,54 @@ import hierarchy
 
 _ROLE_START = "start"
 _ROLE_END = "end"
+_COMPLEX_MINIMUM_REFS = 5
+_MANY_CHARACTERS = 3
+_MANY_LAYERS = 2
 
 
-def required_reference_count(duration_sec: float) -> tuple[int, int]:
+def is_complex_shot(*, character_count: int = 1, movement_speed: str = "normal", layer_count: int = 1) -> bool:
+    """GENERIRANJE-OMEJITVE-ORODIJ-2027-01-01.md: complexity is characters,
+    movement speed and layers -- not duration alone. Any one factor is
+    enough (a single fast-moving character is already error-prone, same
+    as three calm characters)."""
+    return character_count >= _MANY_CHARACTERS or movement_speed == "fast" or layer_count >= _MANY_LAYERS
+
+
+def required_reference_count(
+    duration_sec: float, *, character_count: int = 1, movement_speed: str = "normal", layer_count: int = 1,
+) -> tuple[int, int | None]:
     if duration_sec > 10:
         raise ValueError(
             f"{duration_sec}s exceeds the 10s single-generation-unit limit -- split into blocks of <=10s each"
         )
+    if is_complex_shot(character_count=character_count, movement_speed=movement_speed, layer_count=layer_count):
+        # "vsak lik posebej, lokacija posebej, rekvizit posebej, stil anchor"
+        # -- one reference per character plus per extra layer plus a style
+        # anchor, floored at the report's own "5+ slik" minimum.
+        minimum = max(_COMPLEX_MINIMUM_REFS, character_count + layer_count + 1)
+        return (minimum, None)
     if duration_sec <= 5:
         return (1, 2)
     return (3, 3)
+
+
+def check_shot_complexity(shot: dict) -> list[str]:
+    """Advisory: a shot complex enough to need more references than a
+    short block can reasonably hold should be split instead of stacked
+    with references."""
+    character_count = shot.get("character_count", 1)
+    layer_count = shot.get("layer_count", 1)
+    movement_speed = shot.get("movement_speed", "normal")
+    if not is_complex_shot(character_count=character_count, movement_speed=movement_speed, layer_count=layer_count):
+        return []
+    minimum = max(_COMPLEX_MINIMUM_REFS, character_count + layer_count + 1)
+    if minimum >= 8:
+        return [
+            f"shot {shot.get('shot_id', '<missing shot_id>')} is too complex for one block "
+            f"({character_count} characters, {movement_speed} movement, {layer_count} layers would need "
+            f"{minimum}+ references) -- split the shot instead of stacking more references onto it"
+        ]
+    return []
 
 
 def validate_reference_pack(block: dict) -> list[str]:
@@ -29,13 +67,19 @@ def validate_reference_pack(block: dict) -> list[str]:
         return ["block is missing duration_sec -- cannot determine the required reference count"]
     refs = block.get("reference_pack") or []
     try:
-        lo, hi = required_reference_count(duration)
+        lo, hi = required_reference_count(
+            duration,
+            character_count=block.get("character_count", 1),
+            movement_speed=block.get("movement_speed", "normal"),
+            layer_count=block.get("layer_count", 1),
+        )
     except ValueError as e:
         return [f"{e} (got duration_sec={duration})"]
 
     errors = []
-    if not (lo <= len(refs) <= hi):
-        errors.append(f"block needs {lo}-{hi} reference(s) for a {duration}s generation, got {len(refs)}")
+    if len(refs) < lo or (hi is not None and len(refs) > hi):
+        want = f"at least {lo}" if hi is None else f"{lo}-{hi}"
+        errors.append(f"block needs {want} reference(s) for a {duration}s generation, got {len(refs)}")
     if duration > 5:
         roles = {r.get("role") for r in refs}
         if not {_ROLE_START, _ROLE_END} <= roles:

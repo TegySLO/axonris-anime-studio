@@ -76,3 +76,32 @@ kot za Enshutsu/Script Editor/Sakkan), preden ga kodiram kot prazen checklist.
 
 Potrjeno kot ločen korak (ne ta krog) -- čaka, da se najprej postavi Worldbuilder/Settei shema,
 ker bo `structured_anchor.py` moral brati iz tega, kar Settei dejansko proizvede, ne obratno.
+
+---
+
+## 7) Dopolnitev (isti dan): kompleksnost kadra v reference_pack validatorju
+
+Naloga iz `GENERIRANJE-OMEJITVE-ORODIJ-2027-01-01.md`-jeve zadnje vrstice: "Validator mora šteti
+kompleksnost (likov, hitrost, plasti), ne samo dolžino." **Narejeno, s TDD, 8 novih testov.**
+
+`reference_pack.is_complex_shot(character_count, movement_speed, layer_count)` -- kader je
+kompleksen, če velja KATERIKOLI od treh pogojev (ne vsi hkrati -- en sam hiter lik je enako
+tvegan kot trije mirni liki):
+- 3 ali več likov,
+- hitro gibanje ("fast"),
+- 2 ali več plasti (lokacija/rekvizit/stil vsak posebej).
+
+`required_reference_count()` zdaj sprejme te tri parametre (privzeto 1/"normal"/1, torej stari
+klici brez sprememb še vedno delajo enako) -- pri kompleksnem kadru zahteva `max(5, liki + plasti
++ 1)` referenc (1 na lik + 1 na plast + 1 stil anchor, najmanj 5, dobesedno "5+ slik" iz poročila).
+
+`validate_reference_pack()` prebere `character_count`/`movement_speed`/`layer_count` iz bloka in
+uporabi zgornje pravilo -- kompleksen blok s premalo referencami pade, s pravilnim številom
+(START/END + lik + lokacija + stil posebej) gre skozi.
+
+`check_shot_complexity()` -- nov, ločen opozorilni check: kadar bi kompleksnost zahtevala 8+
+referenc (npr. 4 liki + 3 plasti), namesto da se samo zahteva še več slik, **priporoči razdelitev
+kadra** -- dobesedno "5+ slik ALI razdeli blok" iz poročila, ne samo prva polovica pravila.
+
+**450/450 testov (prej 442), 0 regresij.** Nič drugega ni spremenjeno -- obstoječi klici
+`required_reference_count(duration_sec)` brez novih argumentov se obnašajo enako kot prej.
