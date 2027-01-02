@@ -10,8 +10,22 @@
 # standalone structured-field proposal.
 from __future__ import annotations
 
+import re
+
 _VALID_CANON_STATUSES = ("canon", "invented", "placeholder")
 _VALID_REVEAL_STATES = ("pre_reveal", "revealed")
+
+# CASOVNI-MODEL-2027-01-02.md (Muse): the real bug found was a "dom" block
+# showing the wrong clock, and a ramen-eating action squeezed into 2
+# minutes. Minimum realistic minutes per action keyword -- deliberately
+# small and literal to what the report actually flagged, not a general
+# real-world-physics simulator.
+_MIN_ACTION_DURATION_MIN = {
+    "ramen": 5,
+    "je ": 5,  # "je ramen" / generic eating
+}
+
+_CLOCK_RE = re.compile(r"\b([01]\d|2[0-3]):([0-5]\d)\b")
 
 
 def new_ledger() -> dict:
@@ -80,6 +94,61 @@ def update_world_state(ledger: dict, **fields) -> None:
 
 def get_world_state(ledger: dict) -> dict:
     return dict(ledger["world"])
+
+
+def parse_clock(clock_str: str) -> int:
+    """'02:30' -> 150 minutes since midnight."""
+    hours, minutes = clock_str.split(":")
+    return int(hours) * 60 + int(minutes)
+
+
+def check_clock_progresses(blocks: list[dict]) -> list[str]:
+    """Real wall-clock version of check_time_progresses -- blocks carry a
+    'clock' field ('HH:MM') instead of a relative time_min offset."""
+    errors = []
+    for prev, cur in zip(blocks, blocks[1:]):
+        if parse_clock(cur.get("clock", "00:00")) < parse_clock(prev.get("clock", "00:00")):
+            errors.append(
+                f"{cur.get('location', '<unknown>')} (clock={cur.get('clock')}) comes after "
+                f"{prev.get('location', '<unknown>')} (clock={prev.get('clock')}) but its clock is earlier"
+            )
+    return errors
+
+
+def check_minimum_action_duration(blocks: list[dict]) -> list[str]:
+    """CASOVNI-MODEL-2027-01-02.md: an action matching a known keyword
+    (e.g. eating ramen) must get at least its realistic minimum duration
+    before the next block's clock time -- a block squeezed into 2 minutes
+    for something that takes longer is the 'ramen logika' bug the report
+    found."""
+    errors = []
+    for prev, cur in zip(blocks, blocks[1:]):
+        action = (prev.get("action") or "").lower()
+        for keyword, min_minutes in _MIN_ACTION_DURATION_MIN.items():
+            if keyword not in action:
+                continue
+            elapsed = parse_clock(cur.get("clock", "00:00")) - parse_clock(prev.get("clock", "00:00"))
+            if elapsed < min_minutes:
+                errors.append(
+                    f"action {prev.get('action')!r} at {prev.get('location', '<unknown>')} "
+                    f"({prev.get('clock')}) only got {elapsed} minute(s) before the next block "
+                    f"({cur.get('clock')}) -- needs at least {min_minutes}"
+                )
+            break
+    return errors
+
+
+def check_clock_matches_ledger(shot: dict, expected_clock: str) -> list[str]:
+    """'ura v referenci': a clock actually drawn or mentioned in the shot's
+    prompt must agree with the ledger's real clock for that block."""
+    match = _CLOCK_RE.search(shot.get("prompt") or "")
+    if not match or match.group(0) == expected_clock:
+        return []
+    shot_id = shot.get("shot_id") or "<missing shot_id>"
+    return [
+        f"shot {shot_id} displays clock {match.group(0)} but the ledger's block clock is "
+        f"{expected_clock} -- the reference/prompt clock must agree with the real timeline"
+    ]
 
 
 def check_time_progresses(sequence: list[dict]) -> list[str]:

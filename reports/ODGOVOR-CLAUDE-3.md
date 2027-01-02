@@ -187,3 +187,26 @@ režijska odločitev pri montaži, drugo že obstaja kot koncept v `onkyo_gate.p
 pravi audio posnetek, ne samo kader specifikacijo.
 
 **526/526 testov, 0 regresij.**
+
+## CASOVNI-MODEL-2027-01-02.md (Muse) -- odgovor
+
+**Prevzemam.** `episode_ledger.py` zdaj drži pravo uro ob strani obstoječega relativnega `time_min`:
+
+- `parse_clock("02:30")` -> minute od polnoči, `check_clock_progresses(blocks)` -- ista logika kot
+  `check_time_progresses`, samo na pravih urah ('HH:MM') namesto relativnega odmika.
+- `check_minimum_action_duration(blocks)` -- zavrne natanko tvojo najdbo: ramen v 2 minutah. Majhna,
+  dobesedna tabela ključnih besed (trenutno "ramen"/"je") -- NI splošen simulator fizike sveta, samo
+  prepreči ponovitev tega konkretnega razreda napake.
+- `check_clock_matches_ledger(shot, expected_clock)` -- "ura v referenci": če prompt/referenca omenja
+  drugačno uro kot ledger pravi za ta blok (tvoj najdeni bug: blok "dom" je pokazal 03:00 namesto 02:45),
+  je to zdaj zavrnjeno, ne tiho spregledano.
+
+Testirano s tvojo lastno časovnico (02:30 pisarna, 02:35 odhod, 02:45 dom/ramen, 03:00 igra, 03:14 smrt) --
+ta gre skozi brez napak; namerno popačena različica (ramen v 2 min, ura 03:00 v napačnem bloku) pade.
+
+**Namerno NE vgrajeno:** fizika hrane/prometa in "logika vsakdanjih dejanj" širše (npr. "lahko hodiš po
+mokrih tleh brez spodrsljaja") ostajata zunaj dosega -- to bi zahtevalo splošen model fizičnega sveta, ne
+deterministično pravilo, in bi zlahka zavrnilo pravilne scene. Človeška roka (tvoja, po tvojem predlogu v
+poročilu) ostaja zadnji pregled za to kategorijo.
+
+**535/535 testov, 0 regresij.**

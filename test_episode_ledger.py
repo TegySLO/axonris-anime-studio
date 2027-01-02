@@ -126,5 +126,78 @@ class TestWorldState(unittest.TestCase):
         self.assertIn("pot", errors[0])
 
 
+class TestClockTimeline(unittest.TestCase):
+    # CASOVNI-MODEL-2027-01-02.md (Muse): real wall-clock timeline, not just
+    # relative time_min -- the real bug found was a "dom" block showing
+    # 03:00 instead of its canon 02:45, and a ramen-eating action squeezed
+    # into 2 minutes. Canon timeline from the report itself (not invented
+    # here): 02:30 pisarna, 02:35 odhod, 02:45 dom (ramen), 03:00 igra, 03:14 smrt.
+    _CANON_TIMELINE = [
+        {"location": "pisarna", "clock": "02:30", "action": "dela"},
+        {"location": "pot", "clock": "02:35", "action": "odhod"},
+        {"location": "dom", "clock": "02:45", "action": "je ramen"},
+        {"location": "dom", "clock": "03:00", "action": "igra racunalnik"},
+        {"location": "smrt", "clock": "03:14", "action": "umre"},
+    ]
+
+    def test_parse_clock_converts_hhmm_to_minutes_since_midnight(self):
+        self.assertEqual(episode_ledger.parse_clock("02:30"), 150)
+        self.assertEqual(episode_ledger.parse_clock("03:14"), 194)
+
+    def test_the_canon_timeline_progresses_with_no_errors(self):
+        self.assertEqual(episode_ledger.check_clock_progresses(self._CANON_TIMELINE), [])
+
+    def test_a_clock_that_runs_backward_is_an_error(self):
+        blocks = [
+            {"location": "dom", "clock": "03:00", "action": "igra"},
+            {"location": "pot", "clock": "02:35", "action": "odhod"},
+        ]
+        errors = episode_ledger.check_clock_progresses(blocks)
+        self.assertTrue(errors)
+        self.assertIn("pot", errors[0])
+
+    def test_ramen_squeezed_into_two_minutes_is_flagged(self):
+        # The real bug from the report: ramen eating given only 2 minutes.
+        blocks = [
+            {"location": "dom", "clock": "02:45", "action": "je ramen"},
+            {"location": "dom", "clock": "02:47", "action": "igra racunalnik"},
+        ]
+        errors = episode_ledger.check_minimum_action_duration(blocks)
+        self.assertTrue(errors)
+        self.assertIn("ramen", errors[0])
+
+    def test_the_canon_timeline_gives_ramen_enough_time(self):
+        errors = episode_ledger.check_minimum_action_duration(self._CANON_TIMELINE)
+        self.assertEqual(errors, [])
+
+    def test_a_block_with_no_matching_action_keyword_is_not_checked(self):
+        blocks = [
+            {"location": "pisarna", "clock": "02:30", "action": "dela"},
+            {"location": "pot", "clock": "02:31", "action": "odhod"},
+        ]
+        # "dela" (working) has no minimum-duration rule -- nothing to flag.
+        self.assertEqual(episode_ledger.check_minimum_action_duration(blocks), [])
+
+
+class TestClockMatchesReference(unittest.TestCase):
+    # "ura v referenci" -- a clock actually drawn/mentioned in the shot's
+    # prompt must agree with the ledger's real clock for that block. The
+    # report's bug was exactly this: block said "dom" but showed 03:00.
+    def test_a_displayed_clock_matching_the_ledger_passes(self):
+        shot = {"shot_id": "sh01", "prompt": "a kitchen clock on the wall reads 02:45"}
+        self.assertEqual(episode_ledger.check_clock_matches_ledger(shot, "02:45"), [])
+
+    def test_a_displayed_clock_contradicting_the_ledger_is_flagged(self):
+        shot = {"shot_id": "sh01", "prompt": "a kitchen clock on the wall reads 03:00"}
+        errors = episode_ledger.check_clock_matches_ledger(shot, "02:45")
+        self.assertTrue(errors)
+        self.assertIn("03:00", errors[0])
+        self.assertIn("02:45", errors[0])
+
+    def test_a_shot_with_no_displayed_clock_has_nothing_to_check(self):
+        shot = {"shot_id": "sh01", "prompt": "a quiet kitchen at night"}
+        self.assertEqual(episode_ledger.check_clock_matches_ledger(shot, "02:45"), [])
+
+
 if __name__ == "__main__":
     unittest.main()
