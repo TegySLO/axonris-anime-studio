@@ -32,6 +32,21 @@ vsebina.
   KNJIGA-GLASOV.md. Preveri licenčni pripis pred javno uporabo.
 - `urano.mp3` -- ime in namen ni razvidno iz konteksta; ni ugibano tukaj.
 
+## blok1-2-3-paket-v2/
+Drugi prenos iz Muse.ai (2027-01-02, `paket-za-clauda.zip`) -- preverjeno po
+SHA-256 proti `monolog-test/`: to so **drugačni, novejši posnetki**, ne
+podvojeni (od tod pripona `-v2` na imenih). Vsebina:
+- `axonris-blok1-2-3.mp4`, `blok1-2-zacetek-cist.mp4`, `blok3-final-cist.mp4`
+  -- "cist" (čisti/final) video izrezki za bloke 1-3.
+- `monolog-blok1-v2.mp3`, `monolog-blok2-v2.mp3`, `monolog-blok3-mom-v2.mp3`
+  -- nov poskus notranjega monologa za iste tri bloke.
+- `blok123.srt` -- podnapisi za vse tri bloke, besedilo se ujema s kanonom
+  iz `projekt/KNJIGA-PROJEKTA.md` ("No gift. Just the one who stays." /
+  "The city never sleeps..." / "Mom would have left something warm.").
+Paket je vseboval tudi `AUDIO-AGENT-ANALIZA-ZA-CLAUDE.md` -- vsebinsko
+enak `reports/AUDIO-AGENT-ANALIZA-ZA-CLAUDE-2027-01-02.md` (že na Gitu),
+zato ni podvojen tukaj.
+
 ## manga/ep1-zacetek/
 Grobi video izrezki in manga predogledi za blok 1-4 epizode 1 ("zacetek"):
 `blok1-trije-kadri-final.mp4`, `blok2-popravljen-final.mp4` (dokončana
