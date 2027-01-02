@@ -1,0 +1,24 @@
+# audio_score -- blok 3 (dom, kuhinja, ramen iz omare, 02:45), po AUDIO-AGENT-ANALIZA-ZA-CLAUDE-2027-01-02.md
+block: 3
+space: kitchen_small
+audio_source: separate_ambience_track
+ambience:
+  type: kitchen_room_tone
+  level_db: -33  # tih bel sum + 90Hz hladilnik hum pulziranje (majhen prostor)
+  reverb: small_room
+foley: []  # NI narejeno (omara, posoda, para, palcki) -- glej "Kar NI narejeno"
+voice:
+  - line: "Mom would have left something warm."
+    onset: 1.2  # relativno na zacetek bloka3 (= 21.2s absolutno), Yugijevo navodilo, ni premaknjeno
+    measured_duration: 2.89
+    mouth: still
+    voice_model: "Qwen3-TTS-12Hz-0.6B-CustomVoice, speaker=eric, slowed atempo=0.8"
+    lip_sync_offset_ms: 0
+music:
+  motif: cold_4tone
+  level_db: -26
+  duck_under_voice_db: 6
+loudness:
+  target_lufs: -14
+  measured_lufs: -14.67
+  true_peak: -1.5
