@@ -65,6 +65,30 @@ class TestPreflightComplexitySplitAdvisory(unittest.TestCase):
         self.assertNotIn("S01", report["complexity_split_warnings"])
 
 
+class TestPreflightBlockAngleAdvisory(unittest.TestCase):
+    """UPDATE-KADRI-KOTI-2027-01-02.md (Yugi): pre_generation_gate.check_block_shot_angles
+    existed but had no caller anywhere in the repo -- same island pattern. Grouped by
+    block_id; a shot with no block_id is skipped (no upstream persona sets it yet on
+    real shots, same reasoning as hierarchy_reference_warnings above)."""
+
+    def test_two_shots_in_the_same_block_with_the_same_angle_are_flagged(self):
+        shot_a = dict(_VALID_SHOT, shot_id="S01", block_id="blk01", camera_angle="wide")
+        shot_b = dict(_VALID_SHOT, shot_id="S02", block_id="blk01", camera_angle="wide")
+        report = pipeline.preflight_check_shot_list(_VALID_ANCHOR, [shot_a, shot_b])
+        self.assertIn("blk01", report["block_angle_warnings"])
+        self.assertTrue(report["ok"])  # advisory only
+
+    def test_a_shot_with_no_block_id_is_skipped(self):
+        report = pipeline.preflight_check_shot_list(_VALID_ANCHOR, [_VALID_SHOT])
+        self.assertEqual(report["block_angle_warnings"], {})
+
+    def test_different_angles_in_the_same_block_have_no_warning(self):
+        shot_a = dict(_VALID_SHOT, shot_id="S01", block_id="blk01", camera_angle="wide")
+        shot_b = dict(_VALID_SHOT, shot_id="S02", block_id="blk01", camera_angle="close-up")
+        report = pipeline.preflight_check_shot_list(_VALID_ANCHOR, [shot_a, shot_b])
+        self.assertNotIn("blk01", report["block_angle_warnings"])
+
+
 class TestPreflightColorLawAdvisory(unittest.TestCase):
     """GLAS-IN-BARVA-NALOGA-2027-01-01.md "barvni validator". pre_generation_gate.check_color_law
     already existed but was never called from the real preflight path -- same

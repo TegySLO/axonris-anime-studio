@@ -25,6 +25,25 @@ def check_single_location_per_block(shots: list[dict]) -> list[str]:
     return []
 
 
+def check_block_shot_angles(shots: list[dict]) -> list[str]:
+    """UPDATE-KADRI-KOTI-2027-01-02.md (Yugi): a block's shots (e.g. the
+    3-shot action/reaction pattern) must each use a different camera
+    angle. The same angle appearing twice in a row means no real cut
+    happened -- the project's own definition of a glitch, not a style
+    choice -- so it is rejected outright rather than left as advisory."""
+    errors = []
+    prev_angle = None
+    for shot in shots:
+        shot_id = shot.get("shot_id") or "<missing shot_id>"
+        angle = shot.get("camera_angle")
+        if not angle:
+            errors.append(f"shot '{shot_id}' has no camera_angle set")
+        elif angle == prev_angle:
+            errors.append(f"shot '{shot_id}' repeats the previous shot's angle '{angle}' -- same angle twice is a glitch, not a cut")
+        prev_angle = angle
+    return errors
+
+
 def check_block_chain_continuity(blocks: list[dict]) -> list[str]:
     errors = []
     for prev, cur in zip(blocks, blocks[1:]):

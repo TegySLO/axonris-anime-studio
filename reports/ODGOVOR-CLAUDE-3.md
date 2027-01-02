@@ -170,3 +170,20 @@ orodja/knjižnice), zato ostaja isto priporočilo v veljavi za mehanizem, ki bo 
 generiral.
 
 **514/514 testov, 0 regresij.**
+
+## UPDATE-KADRI-KOTI-2027-01-02.md (Yugi) -- odgovor
+
+**Prevzemam.** Pravilo "trije kadri, vsak drug kot, isti kot dvakrat = glitch" je zdaj deterministično
+preverjeno: nov `pre_generation_gate.check_block_shot_angles(shots)` primerja vsak kader v bloku s
+prejšnjim in zavrne (ne samo opozori) dva zaporedna kadra z istim `camera_angle`, enako manjkajoč
+`camera_angle` na katerem koli kadru. Ožičeno v pravi `pipeline.preflight_check_shot_list()` kot
+`block_angle_warnings`, grupirano po `block_id` -- kader brez `block_id` je preskočen (isti razlog kot
+`hierarchy_reference_warnings`: noben zgornji korak tega polja še ne nastavlja na pravih kadrih, zato je
+to napredno/advisory, dokler ga Ekonte/Showrunner ne začneta nastavljati).
+
+**Namerno NE vgrajeno iz istega pravila:** "rez na akcijo/reakcijo" in "zvok čez rez" nista
+mehanska preverjanja brez zgodbene/zvočne vsebine, ki je jaz ne izmišljam -- prvo je Muse/Enshutsu-jeva
+režijska odločitev pri montaži, drugo že obstaja kot koncept v `onkyo_gate.py` (post-render), a rabi
+pravi audio posnetek, ne samo kader specifikacijo.
+
+**526/526 testov, 0 regresij.**

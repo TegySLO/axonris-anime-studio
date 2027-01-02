@@ -125,6 +125,22 @@ def preflight_check_shot_list(
         if (errs := reference_pack.check_shot_complexity(shot))
     }
 
+    # UPDATE-KADRI-KOTI-2027-01-02.md (Yugi): check_block_shot_angles existed
+    # but had no caller anywhere in the repo -- same island pattern as
+    # check_shot_complexity above. Grouped by block_id; a shot with no
+    # block_id is skipped (no upstream persona sets it on real shots yet,
+    # same reasoning as hierarchy_reference_warnings above).
+    shots_by_block: dict[str, list[dict]] = {}
+    for shot in shots:
+        block_id = shot.get("block_id")
+        if block_id:
+            shots_by_block.setdefault(block_id, []).append(shot)
+    block_angle_warnings = {
+        block_id: errs
+        for block_id, block_shots in shots_by_block.items()
+        if (errs := pre_generation_gate.check_block_shot_angles(block_shots))
+    }
+
     result = {
         "ok": not anchor_errors and not shot_errors and not avant_errors and not scene_errors,
         "anchor_errors": anchor_errors,
@@ -133,6 +149,7 @@ def preflight_check_shot_list(
         "scene_errors": scene_errors,
         "hierarchy_reference_warnings": hierarchy_reference_warnings,
         "complexity_split_warnings": complexity_split_warnings,
+        "block_angle_warnings": block_angle_warnings,
         "pacing_warnings": (
             shot_spec.check_pacing_rhythm(shots)
             + shot_spec.check_uniform_shot_duration(shots)

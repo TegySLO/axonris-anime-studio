@@ -39,6 +39,40 @@ class TestSingleLocationPerBlock(unittest.TestCase):
         self.assertIn("pot", errors[0])
 
 
+class TestBlockShotAngles(unittest.TestCase):
+    # UPDATE-KADRI-KOTI-2027-01-02.md (Yugi): a block's shots must each use
+    # a different camera angle -- the same angle twice in a row reads as a
+    # glitch (no real cut happened), not an edit.
+    def test_three_shots_each_with_a_different_angle_pass(self):
+        shots = [
+            {"shot_id": "s1", "camera_angle": "wide"},
+            {"shot_id": "s2", "camera_angle": "close-up"},
+            {"shot_id": "s3", "camera_angle": "over-the-shoulder"},
+        ]
+        self.assertEqual(pre_generation_gate.check_block_shot_angles(shots), [])
+
+    def test_the_same_angle_twice_in_a_row_is_flagged_as_a_glitch(self):
+        shots = [
+            {"shot_id": "s1", "camera_angle": "wide"},
+            {"shot_id": "s2", "camera_angle": "wide"},
+        ]
+        errors = pre_generation_gate.check_block_shot_angles(shots)
+        self.assertTrue(errors)
+        self.assertIn("s2", errors[0])
+        self.assertIn("glitch", errors[0])
+
+    def test_a_missing_camera_angle_is_flagged_rather_than_silently_skipped(self):
+        shots = [{"shot_id": "s1"}, {"shot_id": "s2", "camera_angle": "wide"}]
+        errors = pre_generation_gate.check_block_shot_angles(shots)
+        self.assertTrue(errors)
+        self.assertIn("s1", errors[0])
+
+    def test_a_single_shot_has_nothing_to_compare(self):
+        self.assertEqual(
+            pre_generation_gate.check_block_shot_angles([{"shot_id": "s1", "camera_angle": "wide"}]), []
+        )
+
+
 class TestBlockChainContinuity(unittest.TestCase):
     def test_matching_end_and_start_frames_pass(self):
         blocks = [{"block_id": "blk01", "end_frame": "office_empty_final"}, {"block_id": "blk02", "start_frame": "office_empty_final"}]
