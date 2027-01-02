@@ -752,6 +752,14 @@ def _assemble_prompt(shot: dict, slots: dict, visual_anchor: str, anti_aura_lock
     for d in shot.get("dialogue") or []:
         lines.append(f'[DIALOGUE] {d["speaker"]} mouths these words, lips moving in sync, '
                       f'no voice generated (silent, post-dub later): "{d["line"]}"')
+    # PIPELINE-AUDIT-ZA-CLAUDE-2027-01-02.md, P0 #15: monologue.py already
+    # models inner-voice lines as a separate channel from dialogue
+    # (KNJIGA-GLASOV.md: adult Axonris's inner monologue keeps the mouth
+    # still), but nothing ever rendered shot["monologue"] into the prompt --
+    # same "stamped deterministically" wiring as dialogue got from Muse D1.
+    for m in shot.get("monologue") or []:
+        lines.append(f'[MONOLOGUE] {m["speaker"]} thinks these words, mouth still, '
+                      f'no voice generated (silent, post-dub later): "{m["line"]}"')
     return "\n".join(lines)
 
 

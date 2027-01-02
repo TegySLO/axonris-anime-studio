@@ -623,6 +623,46 @@ class TestAssemblePromptCarriesDialogueAsSilentMouthSync(unittest.TestCase):
         self.assertIn('"Always."', prompt)
 
 
+class TestAssemblePromptCarriesMonologueAsSilentMouthStill(unittest.TestCase):
+    """PIPELINE-AUDIT-ZA-CLAUDE-2027-01-02.md, P0 #15: shot["monologue"]
+    (adult Axonris's inner voice, KNJIGA-GLASOV.md "notranji monolog usta
+    mirna") was never rendered into the prompt at all -- every dialogue
+    entry got the same hardcoded "lips moving in sync" stamp regardless of
+    channel, so an inner-monologue line would have wrongly moved the
+    mouth. monologue.py (GLOBOKA-ANALIZA-MANGA-MONOLOG-TEMPO-2027-01-01.md)
+    already models this as a separate channel; this wires it into the
+    actual prompt assembly the same way dialogue was wired in (Muse D1)."""
+
+    def _shot(self, monologue, dialogue=None):
+        return {
+            "screen_axis": {"subject_side": "left", "facing_direction": "right"},
+            "anchor_subject_visible": False, "is_avant": False, "environment_lock": "",
+            "dialogue": dialogue or [], "monologue": monologue,
+        }
+
+    def test_a_monologue_line_is_stamped_into_the_prompt_as_silent_mouth_still(self):
+        shot = self._shot([{"speaker": "Axonris", "line": "Just one more commit."}])
+        prompt = sp._assemble_prompt(shot, {"subject": "slumped at his desk"}, "")
+        self.assertIn("Axonris", prompt)
+        self.assertIn('"Just one more commit."', prompt)
+        self.assertIn("mouth still", prompt)
+        self.assertNotIn("lips moving", prompt)
+
+    def test_a_shot_with_no_monologue_gets_no_monologue_line(self):
+        shot = self._shot([])
+        prompt = sp._assemble_prompt(shot, {"subject": "slumped at his desk"}, "")
+        self.assertNotIn("mouth still", prompt)
+
+    def test_dialogue_and_monologue_in_the_same_shot_both_render_with_their_own_channel(self):
+        shot = self._shot(
+            monologue=[{"speaker": "Axonris", "line": "He can't see this."}],
+            dialogue=[{"speaker": "Kai", "line": "It holds."}],
+        )
+        prompt = sp._assemble_prompt(shot, {"subject": "kneeling by the fire"}, "")
+        self.assertIn("lips moving", prompt)
+        self.assertIn("mouth still", prompt)
+
+
 class TestCheckCameraFreeTierCostAwareness(unittest.TestCase):
     """2026-12-26 (Muse review, confirmed by grep): shot_spec.default_render_tier()
     (doc 04:87-89's documented "INSERT_MACRO/PILLOW_ENV shots up to 2.0s go to
